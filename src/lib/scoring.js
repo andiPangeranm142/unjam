@@ -47,6 +47,27 @@ export function scoreUnblocker(candidate) {
   };
 }
 
+// One sentence that translates a block cost into time lost, built only from
+// the inputs scoreBlockCost already uses (age, waiting count, deadline
+// bucket). No money is ever estimated: Unjam has no cost-of-delay data, so
+// the sentence reports days and issues only. Examples:
+//   "Open 6 days, 2 issues waiting, due within 7 days"
+//   "Open 1 day, 1 issue waiting"
+//   "Open 12 days, past due"
+export function formatCostImpact({ ageDays = 0, waitingCount = null, dueStatus = 'none' } = {}) {
+  const parts = [];
+  parts.push(`Open ${ageDays} ${ageDays === 1 ? 'day' : 'days'}`);
+  if (waitingCount === null || waitingCount === undefined) {
+    parts.push('waiting count unknown');
+  } else if (waitingCount > 0) {
+    parts.push(`${waitingCount} ${waitingCount === 1 ? 'issue' : 'issues'} waiting`);
+  }
+  if (dueStatus === 'overdue') parts.push('past due');
+  else if (dueStatus === 'dueSoon7') parts.push('due within 7 days');
+  else if (dueStatus === 'dueSoon30') parts.push('due within 30 days');
+  return parts.join(', ');
+}
+
 // Score the cost of a block (0-100) with a human-readable label.
 //   ageDays: days the blocker has been open.
 //   waitingCount: issues waiting on the blocker (null = unknown, assumed 1).
@@ -97,5 +118,6 @@ export function scoreBlockCost({ ageDays = 0, waitingCount = null, dueStatus = '
     label,
     breakdown: { age, waiting, deadline, priority: priorityPoints },
     reasons,
+    impact: formatCostImpact({ ageDays, waitingCount, dueStatus }),
   };
 }

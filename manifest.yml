@@ -37,7 +37,7 @@ modules:
       resource: unjam-ui/page
       resolver:
         function: resolver
-      title: Unjam — Blocked Work
+      title: Unjam - Blocked Work
 
   jira:adminPage:
     - key: unjam-admin-page
@@ -64,6 +64,7 @@ modules:
         - get-block-cost
         - draft-unblock-request
         - send-unblock-request
+        - get-request-status
       skills:
         - unblock-playbook
 
@@ -177,6 +178,23 @@ modules:
           description: An extra note from the user to include in the posted comment, for
             example extra context or a deadline.
 
+    - key: get-request-status
+      name: Get request status
+      function: fn-get-request-status
+      actionVerb: GET
+      description: >
+        Has the unblock request sent for this Jira issue been answered? Reads
+        the tracking state for the request: whether it is still waiting or has
+        been escalated, when it was sent, and the SLA it is tracked against.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The Jira issue key to check the unblock request status for, for
+            example ORB-42. When omitted, the issue currently open in Jira is
+            used.
+
   rovo:skill:
     - key: unblock-playbook
       source:
@@ -188,6 +206,7 @@ modules:
           - get-block-cost
           - draft-unblock-request
           - send-unblock-request
+          - get-request-status
 
   rovo:mcp:
     - key: unjam-mcp
@@ -198,6 +217,7 @@ modules:
         - get-block-cost
         - draft-unblock-request
         - send-unblock-request
+        - get-request-status
 
   scheduledTrigger:
     - key: unjam-daily-watch
@@ -217,6 +237,8 @@ modules:
       handler: index.draftUnblockRequest
     - key: fn-send-unblock-request
       handler: index.sendUnblockRequest
+    - key: fn-get-request-status
+      handler: index.getRequestStatus
     - key: watch
       handler: scheduled.run
       timeoutSeconds: 300
@@ -252,3 +274,10 @@ app:
   runtime:
     name: nodejs24.x
   id: ari:cloud:ecosystem::app/45ad98e8-54b8-4720-82fd-c3c1f305f4f7
+  rovo:
+    tag: unjam
+    description: Find who can unblock stuck Jira work, draft the ask, and track it until it moves.
+    keywords:
+      - unblock
+      - blockers
+      - jira

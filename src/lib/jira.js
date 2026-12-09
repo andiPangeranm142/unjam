@@ -12,6 +12,7 @@
 // Security: every dynamic path/query part is encodeURIComponent-encoded and
 // issue keys are validated against a strict regex before use, so no caller
 // input can break out of its intended position in a path or JQL string.
+import { throwIfNeedsAuth } from './consent.js';
 
 export class JiraError extends Error {
   constructor(status, message) {
@@ -123,6 +124,10 @@ export class JiraClient {
     try {
       res = await this.fetcher(method, path, body);
     } catch (err) {
+      // A Forge consent error must reach the caller untouched: wrapping it
+      // in JiraError would rename it to "JiraError" and hide the consent
+      // prompt (see src/lib/consent.js).
+      throwIfNeedsAuth(err);
       throw new JiraError(0, `Jira request failed: ${err?.message ?? String(err)}`);
     }
     if (!res?.ok) {
@@ -219,6 +224,92 @@ export class JiraClient {
       { body: adfBody },
     );
     return { id: String(json.id) };
+  }
+
+  async getProject(projectKey) {
+    const validKey = validateProjectKey(projectKey);
+    const json = await this.request(
+      'GET',
+      `/rest/api/3/project/${encodeURIComponent(validKey)}`,
+    );
+    return { id: json?.id ? String(json.id) : null, key: json?.key ?? validKey, name: json?.name ?? validKey };
+  }
+
+  // POST /rest/api/3/issue. Assignee, priority, labels, and due date are
+  // sent only when provided. The reporter is deliberately NOT set: the
+  // creating user becomes the reporter, which is the safe default on any
+  // site (setting a reporter needs the Modify Reporter permission and
+  // fails the whole create when it is missing).
+  async createIssue({ projectKey, summary, issueType, priority = null, assigneeAccountId = null, labels = [], duedate = null } = {}) {
+    const validKey = validateProjectKey(projectKey);
+    if (!summary || !String(summary).trim()) {
+      throw new JiraError(400, 'Issue summary must not be empty');
+    }
+    if (!issueType || !String(issueType).trim()) {
+      throw new JiraError(400, 'Issue type must not be empty');
+    }
+    const fields = {
+      project: { key: validKey },
+      summary: String(summary).trim(),
+      issuetype: { name: String(issueType).trim() },
+    };
+    if (priority) fields.priority = { name: String(priority).trim() };
+    if (assigneeAccountId) fields.assignee = { accountId: assigneeAccountId };
+    if (Array.isArray(labels) && labels.length > 0) fields.labels = [...labels];
+    if (duedate) fields.duedate = duedate;
+    const json = await this.request('POST', '/rest/api/3/issue', { fields });
+    return { id: json?.id ? String(json.id) : null, key: json?.key ?? null };
+  }
+
+  // POST /rest/api/3/issueLink. For the link type 'Blocks', the INWARD
+  // issue is the blocker and the OUTWARD issue is the waiting one:
+  // "is blocked by" is the inward description, "blocks" the outward
+  // one. Verified live 8 Dec 2026 on the dev site: posting the waiting
+  // issue as inwardIssue made Jira show every link backwards (ORB-2
+  // showed "blocks: ORB-3" and "is blocked by: ORB-1", the exact
+  // reverse of the demo scenario), so the blocker goes inward and the
+  // waiting issue outward. The chain traversal reads blockers the same
+  // way (src/lib/chain.js: inward 'Blocks' links).
+  async createIssueLink({ waitingKey, blockerKey } = {}) {
+    const waiting = validateIssueKey(waitingKey);
+    const blocker = validateIssueKey(blockerKey);
+    const json = await this.request('POST', '/rest/api/3/issueLink', {
+      type: { name: 'Blocks' },
+      inwardIssue: { key: blocker },
+      outwardIssue: { key: waiting },
+    });
+    return { id: json?.id ? String(json.id) : null };
+  }
+
+  // Transitions available for an issue, with their destination statuses.
+  async getTransitions(issueKey) {
+    const validKey = validateIssueKey(issueKey);
+    const json = await this.request(
+      'GET',
+      `/rest/api/3/issue/${encodeURIComponent(validKey)}/transitions`,
+    );
+    return Array.isArray(json?.transitions) ? json.transitions : [];
+  }
+
+  // Move an issue to the named status via its matching transition.
+  // Throws when no transition leads to that status, so the caller can
+  // decide whether the move matters (demo seeding treats it as a note,
+  // not a failure).
+  async transitionIssueToStatus(issueKey, statusName) {
+    const validKey = validateIssueKey(issueKey);
+    const target = String(statusName ?? '').trim().toLowerCase();
+    if (!target) throw new JiraError(400, 'Status name must not be empty');
+    const transitions = await this.getTransitions(validKey);
+    const match = transitions.find((t) => String(t?.to?.name ?? '').toLowerCase() === target);
+    if (!match?.id) {
+      throw new JiraError(400, `No transition to status "${statusName}" is available for ${validKey}`);
+    }
+    await this.request(
+      'POST',
+      `/rest/api/3/issue/${encodeURIComponent(validKey)}/transitions`,
+      { transition: { id: String(match.id) } },
+    );
+    return { issueKey: validKey, status: statusName };
   }
 
   async findPerson(text) {

@@ -10,8 +10,10 @@ account.
 - A Jira Cloud site where you are a **site admin** (required to install apps).
   A free 90-day Codegeist dev site works — it includes Rovo Enterprise.
 - The **installation link** from the Devpost submission.
-- About 5 minutes to create the demo data (or skip it and use any project that
-  already has an issue linked with "is blocked by").
+- About 2 minutes to set up the demo data: 30 seconds to create an empty
+  project with key ORB, then one click to load the demo issues into it (or
+  skip it and use any project that already has an issue linked with
+  "is blocked by").
 
 ## 1. Install Unjam (2 minutes)
 
@@ -42,10 +44,47 @@ account.
 Unjam declares **no license key** and **no external egress**: all data stays
 inside your Atlassian site.
 
-## 2. Create the demo data (5 minutes)
+## 2. Create the demo data (about 2 minutes)
 
 The demo scenario is the fictional **ORB (Orbit Mobile)** project. Full
-details are in [DEMO_DATA.md](DEMO_DATA.md); here is the quick version.
+details are in [DEMO_DATA.md](DEMO_DATA.md).
+
+1. First, create an empty Jira project with key **ORB** and name
+   **Orbit Mobile**: in Jira, go to **Projects → Create project**, pick a
+   team-managed (or company-managed) project, and set the key to `ORB`.
+   It takes about 30 seconds, and the project stays empty for now. (You can
+   also create the whole scenario by hand; see Manual alternative below.)
+2. Open the **ORB** project and click the **Unjam - Blocked Work** tab.
+3. If the board is empty, you will see a **Load demo data** button. Click it.
+   **Expected:** 5 issues (ORB-1, ORB-2, ORB-3, ORB-4, ORB-5) and 4
+   "is blocked by" links are added to the empty ORB project, and the button
+   reports the created issue keys. Issue keys depend on the project's
+   history: on a fresh empty project Jira assigns ORB-1..ORB-5 in creation
+   order (release first, legal approval last). If the project already held
+   issues, numbering continues from there; the button reports the keys it
+   actually created.
+4. Stay on the **ORB** project and its **Unjam - Blocked Work** tab.
+   **Expected:** the three ranked rows from section 4.
+
+The button is opt-in and only appears on an empty board. It never runs on
+its own and never overwrites existing data: if the ORB project already has
+open issues, it creates nothing and says so. If the ORB project does not
+exist yet, it also creates nothing and says so; create the empty project
+first (step 1), then click again. You can delete the ORB project
+afterwards to remove the demo data.
+
+Two details worth knowing:
+
+- The demo people (Maya Chen, Priya Nair, Jonas Weber, Sofia Marino) are
+  resolved by name. On a site where those users do not exist, their issues
+  are assigned to you instead; ORB-5 stays unassigned either way, and the
+  ranking still works.
+- The issues are reported by you (the user who loaded them). ORB-2 and
+  ORB-3 are moved to In Progress automatically when the project workflow
+  allows it; otherwise move them manually. The ranking does not depend on
+  status.
+
+### Manual alternative (if you prefer to create the data yourself)
 
 ### 2a. Create the project
 
@@ -56,18 +95,18 @@ Create a team-managed (or company-managed) project with key **ORB** and name
 
 | Key | Summary | Type | Priority | Assignee | Due (relative to today) |
 | --- | --- | --- | --- | --- | --- |
-| ORB-45 | Release 4.2 to the App Store | Task | High | (you, or any user) | +5 days |
-| ORB-42 | Checkout crashes on iOS 19 when applying promo codes | Bug | Highest | (you, or any user) | +3 days |
-| ORB-31 | Payments API returns rate-limit errors under load | Bug | High | (a second user, if available) | +4 days |
-| ORB-38 | Add Apple Pay as a checkout option | Story | Medium | (any user) | +10 days |
-| ORB-27 | Legal approval for new payment terms | Task | Medium | **Leave unassigned** | −2 days (overdue) |
+| ORB-1 | Release 4.2 to the App Store | Task | High | (you, or any user) | +5 days |
+| ORB-2 | Checkout crashes on iOS 19 when applying promo codes | Bug | Highest | (you, or any user) | +3 days |
+| ORB-3 | Payments API returns rate-limit errors under load | Bug | High | (a second user, if available) | +4 days |
+| ORB-4 | Add Apple Pay as a checkout option | Story | Medium | (any user) | +10 days |
+| ORB-5 | Legal approval for new payment terms | Task | Medium | **Leave unassigned** | −2 days (overdue) |
 
-Move ORB-42 and ORB-31 to **In Progress**. Leave the rest in To Do.
+Move ORB-2 and ORB-3 to **In Progress**. Leave the rest in To Do.
 
-> Tip: with a single-user site, assign ORB-42 to yourself and ORB-31 to
+> Tip: with a single-user site, assign ORB-2 to yourself and ORB-3 to
 > yourself as well — the ranking still works (you will be the top unblocker).
-> With two or more users, assign ORB-31 to someone else to see the cross-person
-> ranking. The unassigned ORB-27 is the interesting case either way.
+> With two or more users, assign ORB-3 to someone else to see the cross-person
+> ranking. The unassigned ORB-5 is the interesting case either way.
 
 ### 2c. Add four "is blocked by" links
 
@@ -76,10 +115,10 @@ On each waiting issue, click **Add link** (or the link icon), choose
 
 | Waiting issue | is blocked by |
 | --- | --- |
-| ORB-45 | ORB-42 |
-| ORB-42 | ORB-31 |
-| ORB-38 | ORB-31 |
-| ORB-38 | ORB-27 |
+| ORB-1 | ORB-2 |
+| ORB-2 | ORB-3 |
+| ORB-4 | ORB-3 |
+| ORB-4 | ORB-5 |
 
 That is the whole scenario: a release blocked by a crash, blocked by a payments
 bug — plus a second story blocked by the same payments bug and an unowned legal
@@ -87,28 +126,28 @@ approval.
 
 ## 3. Try the issue panel (3 minutes)
 
-1. Open **ORB-42** and click **Unjam** above the Activity section.
-2. **Expected:** the panel traces the chain (ORB-42 ← ORB-31), names the
-   assignee of ORB-31 as the top unblocker with a score and reasons ("Owns the
-   blocking issue ORB-31", plus workload/expertise reasons if data is
+1. Open **ORB-2** and click **Unjam** above the Activity section.
+2. **Expected:** the panel traces the chain (ORB-2 ← ORB-3), names the
+   assignee of ORB-3 as the top unblocker with a score and reasons ("Owns the
+   blocking issue ORB-3", plus workload/expertise reasons if data is
    available), and shows a draft request.
 3. Click **Send request**.
    **Expected:** a success message, a tracking banner ("Request sent … · SLA
-   48h"), and a real comment posted on **ORB-31** mentioning the unblocker.
-   Open ORB-31 to verify the comment.
-4. Open **ORB-31** and click **Unjam**.
+   48h"), and a real comment posted on **ORB-3** mentioning the unblocker.
+   Open ORB-3 to verify the comment.
+4. Open **ORB-3** and click **Unjam**.
    **Expected:** the not-blocked empty state — "Nothing blocking this issue —
-   you're clear." (ORB-31 *is* a blocker; it is not *blocked*.)
+   you're clear." (ORB-3 *is* a blocker; it is not *blocked*.)
 
 ## 4. Try the project page (2 minutes)
 
-1. Open the **ORB** project and click the **Unjam — Blocked Work** tab.
+1. Open the **ORB** project and click the **Unjam - Blocked Work** tab.
 2. **Expected:** three rows ranked by block cost:
-   - **ORB-42** (blocked by ORB-31) — the most expensive row, High cost.
-   - **ORB-45** (blocked by ORB-42 → ORB-31) — High cost.
-   - **ORB-38** (blocked by ORB-31 and ORB-27) — Medium cost.
+   - **ORB-2** (blocked by ORB-3) — the most expensive row, High cost.
+   - **ORB-1** (blocked by ORB-2 → ORB-3) — High cost.
+   - **ORB-4** (blocked by ORB-3 and ORB-5) — Medium cost.
    
-   The header summarizes the count (3 blocked). ORB-31 is the blocker behind
+   The header summarizes the count (3 blocked). ORB-3 is the blocker behind
    the two most expensive rows.
 
 ## 5. Try the Rovo agent (3 minutes)
@@ -118,15 +157,15 @@ unavailable — the panel, project page, and daily watch still work.
 
 1. Open **Rovo chat** (top navigation), choose **Browse agents**, and pick
    **Unjam**.
-2. Ask: **"Who can unblock ORB-42?"**
-   **Expected:** the ORB-31 assignee, with score and reasons.
+2. Ask: **"Who can unblock ORB-2?"**
+   **Expected:** the ORB-3 assignee, with score and reasons.
 3. Ask: **"What is the most expensive blocker in this project?"**
-   **Expected:** ORB-31, with its cost drivers (age, waiting count).
-4. Ask: **"Draft an unblock request for ORB-42."**
+   **Expected:** ORB-3, with its cost drivers (age, waiting count).
+4. Ask: **"Draft an unblock request for ORB-2."**
    **Expected:** the agent shows the full draft and asks for confirmation. It
    does **not** send it on its own.
 5. Reply **"Yes, send it."**
-   **Expected:** the agent confirms the comment was posted on ORB-31 and that
+   **Expected:** the agent confirms the comment was posted on ORB-3 and that
    tracking has started.
 
 ## 6. Try the MCP tools (optional, 2 minutes)
@@ -153,17 +192,44 @@ unavailable — the panel, project page, and daily watch still work.
    already in flight keep the SLA they were sent with. (You can change it
    back to 48 hours afterwards.)
 
-## 8. The daily watch (no action needed)
+## 8. Verify the daily watch (2 minutes)
 
 Once a day, Unjam checks every tracked request. If a blocker is still open
-when a request's SLA expires (48 hours by default — see section 7), a
-follow-up comment is posted on the blocking issue and the row is flagged as
-escalated on the project page. If the blocker is resolved, tracking is
-cleared and the waiting issue gets a "cleared" comment. The watch starts
-about 5 minutes after install and runs at a consistent time per
-installation — the exact hour cannot be chosen, so same-day verification is
-usually not possible; the tracking banner on the issue panel shows the
-request is being watched.
+when a request's SLA expires (48 hours by default, see section 7), a
+follow-up comment is posted on the blocking issue and the escalation is shown
+in the banner on the issue panel. If the blocker is resolved, tracking is
+cleared and the waiting issue gets a "cleared" comment. You can verify all
+of this right now, without waiting for the scheduled run.
+
+**Quick check: the watch runs on demand:**
+
+1. Send a request first (section 3, step 3), so there is something to watch.
+2. Open the admin settings (section 7) and scroll to the **Daily watch**
+   section.
+   **Expected:** a **Tracked requests** list showing your request (ORB-2
+   blocked by ORB-3, sent just now, waiting within SLA), plus a "Last watch
+   run" line.
+3. Click **Run watch now**.
+   **Expected:** a run summary ("checked 1, cleared 0, escalated 0, errors
+   0") and an updated "Last watch run" line. Nothing is escalated yet,
+   because the request is still within its 48-hour SLA. The run proves the
+   watch itself works, using the same check as the daily run.
+
+**Full check: see a real escalation:**
+
+1. In the admin settings, change the SLA to **1 hour** and save.
+2. Send a fresh request (section 3, step 3), then wait one hour.
+3. Open the admin settings and click **Run watch now**.
+   **Expected:** the summary shows "escalated 1", the request in the list
+   now reads "escalated", and a follow-up comment is posted on **ORB-3**.
+   Open ORB-2 to see the escalation in the banner on the issue panel.
+4. Click **Run watch now** again.
+   **Expected:** "escalated 0". Each request is escalated at most once.
+   (You can change the SLA back to 48 hours afterwards.)
+
+The watch itself starts about 5 minutes after install and runs once a day
+at a consistent time per installation; the exact hour cannot be chosen. The
+manual run exists so you never have to wait a day to confirm it works.
 
 ## Troubleshooting
 
@@ -173,7 +239,7 @@ request is being watched.
 | The panel shows "could not be read" notes for workload / teams / comments | The Teamwork Graph scopes are not approved yet, or are still propagating (about 1 minute after install/approval). Scores fall back gracefully: availability becomes a neutral estimate and team fit scores zero. Approve the `read:graph:*` scopes as org admin, wait a minute, and reload. |
 | The project page is empty | No open issue in the project has an open blocker. Double-check the four links in step 2c — the link type must be **is blocked by** on the waiting issue, not "blocks". |
 | The Rovo agent is not listed | Rovo requires a paid plan or a dev site. On a free-tier site the agent, skill, and MCP tools are unavailable. Also confirm the app is installed on the site you are chatting from. |
-| The agent says it cannot find an issue | Ask with an exact key ("Who can unblock ORB-42?") or open the issue in Jira first so the agent has context. The agent never guesses keys. |
+| The agent says it cannot find an issue | Ask with an exact key ("Who can unblock ORB-2?") or open the issue in Jira first so the agent has context. The agent never guesses keys. |
 | A send fails | Check that you have permission to comment on the blocking issue. The panel and the agent both report the error instead of claiming success. |
 | Scores look different from DEMO_DATA.md | Scores use live data: issue ages on a fresh site start at 0, so the age driver is lower than in the script's day-6/day-12 scenario. The ranking and the top unblocker are what to compare — they are stable. |
 
@@ -182,8 +248,8 @@ request is being watched.
 | Feature | Where |
 | --- | --- |
 | Issue panel | Any issue → **Unjam** button above Activity |
-| Project page | Project navigation → **Unjam — Blocked Work** tab |
+| Project page | Project navigation → **Unjam - Blocked Work** tab |
 | Admin settings | Manage apps → Unjam → **Configure** |
 | Rovo agent | Rovo chat → **Browse agents** → **Unjam** |
 | MCP endpoint | `https://mcp.atlassian.com/forge/<appId>` (enable in Connected apps first) |
-| Daily watch | Automatic; tracking banner on the issue panel shows watched requests |
+| Daily watch | Admin settings → **Daily watch** → **Run watch now** |

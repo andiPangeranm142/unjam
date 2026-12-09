@@ -1,6 +1,7 @@
 // Blocker-chain traversal for Unjam (CONCEPT.md section 5.3).
 // Breadth-first walk over inward 'Blocks' issue links, cycle-safe, with
 // depth and node caps so a tangled project cannot blow up a Rovo call.
+import { throwIfNeedsAuth } from './consent.js';
 
 // Keys of the issues blocking this issue ("is blocked by" from this issue's
 // point of view: type 'Blocks', direction 'inward').
@@ -43,6 +44,7 @@ export async function traceBlockers(jira, issueKey, { maxDepth = 3, maxNodes = 2
     try {
       node = await jira.getIssue(key);
     } catch (err) {
+      throwIfNeedsAuth(err);
       notes.push(`Blocker ${key} could not be read: ${err?.message ?? 'unknown error'}`);
       continue;
     }
@@ -70,6 +72,7 @@ export async function traceBlockers(jira, issueKey, { maxDepth = 3, maxNodes = 2
     try {
       node.waitingCount = await jira.countWaitingOn(node.key);
     } catch (err) {
+      throwIfNeedsAuth(err);
       node.waitingCount = null;
       notes.push(`Waiting count for ${node.key} could not be read: ${err?.message ?? 'unknown error'}`);
     }

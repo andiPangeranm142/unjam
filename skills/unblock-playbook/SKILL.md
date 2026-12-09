@@ -1,14 +1,14 @@
 ---
 name: unblock-playbook
-description: Unblock stuck Jira work end to end — trace the blocker chain, rank the people who can open it, weigh what the wait costs, draft the ask, confirm with the user, send it, and track it until the work moves. Use whenever a user asks who can unblock an issue, what is blocking it, how expensive a blocker is, or for help writing or sending an unblock request.
-allowed-tools: get-blockers find-unblockers get-block-cost draft-unblock-request send-unblock-request
+description: Unblock stuck Jira work end to end. Trace the blocker chain, rank the people who can open it, weigh what the wait costs, draft the ask, confirm with the user, send it, track it until the work moves, and check its status when asked. Use whenever a user asks who can unblock an issue, what is blocking it, how expensive a blocker is, for help writing or sending an unblock request, or whether a request they sent has been answered.
+allowed-tools: get-blockers find-unblockers get-block-cost draft-unblock-request send-unblock-request get-request-status
 ---
 
 # Unblock Playbook
 
 Use this playbook whenever a user wants to move blocked Jira work forward. It
-orchestrates the five Unjam actions into one complete workflow: trace, rank,
-weigh, draft, confirm, send, track. Work through the steps in order and skip
+orchestrates the six Unjam actions into one complete workflow: trace, rank,
+weigh, draft, confirm, send, track, check. Work through the steps in order and skip
 only the steps the user's request does not need.
 
 ## Before you start
@@ -16,7 +16,7 @@ only the steps the user's request does not need.
 - **Identify the issue.** If the user names an issue key, use it. If an issue is
   open in Jira, the actions default to it. If neither is true, ask which issue
   they mean — never guess a key.
-- **Use only these five actions** for facts about Jira. Never invent people,
+- **Use only these six actions** for facts about Jira. Never invent people,
   keys, statuses, dates, or scores. Every claim in your answer must trace back
   to an action result.
 - **Keep responses small.** Actions return at most 6 unblockers and 10 project
@@ -122,20 +122,41 @@ key, the confirmed unblocker, and any extra message the user asked to include.
   went out. Offer to retry once or to let the user copy the draft and post it
   manually.
 
+## Step 7: Check the request status (`get-request-status`)
+
+When a user asks whether a request they sent has been answered ("Has anyone
+replied?", "Is my request still waiting?"), call `get-request-status` with
+the issue key. Do not guess from memory and do not point them at the panel
+instead of answering.
+
+- **Still waiting:** say so with the facts the action returns: who the request
+  went to, when it was sent, and the SLA it runs against. For example:
+  "Still waiting. The request went to Priya Nair on 14 November and the
+  48-hour SLA runs out on 16 November."
+- **Escalated:** say when the follow-up was posted and that the blocker is
+  still open, for example: "Escalated on 16 November. A follow-up comment
+  was posted on the blocking issue because there was no reply within the SLA."
+- **No request sent:** the action reports `tracked: false`. Say so plainly:
+  "No unblock request has been sent for ORB-45 yet." Then offer to draft one.
+- **Never invent a status.** If the action errors, report the failure in plain
+  words and stop. A missing record means no request was sent, not that the
+  request was answered.
+
 ## SLA and escalation
 
-- Every sent request is tracked against a **48-hour SLA**. This is fixed in
-  version 1 and cannot be changed per project.
+- Every sent request is tracked against a **48-hour SLA by default**. A Jira
+  admin can change it in Unjam settings, from 1 to 720 hours. Requests already
+  in flight keep the SLA they were sent with.
 - If the blocker is still open 48 hours after the request, Unjam automatically
-  posts a polite follow-up comment on the blocking issue and marks the request
-  as escalated on the project page. Only **one** escalation is posted per
+  posts a polite follow-up comment on the blocking issue and shows an
+  escalation banner on the issue panel. Only **one** escalation is posted per
   request.
 - If the blocker is resolved (or the waiting issue is no longer blocked), the
   tracking is cleared and the waiting issue gets a "cleared" comment. You do
   not need to do anything — the daily watch handles it.
-- If a user asks about the status of a request, point them to the issue panel
-  or the project page, which show live tracking state. You have no action that
-  reads tracking state directly, so say so rather than guessing.
+- If a user asks about the status of a request, answer it with Step 7
+  (`get-request-status`). The issue panel and the project page also show live
+  tracking state, but the action is the direct answer: never guess a status.
 
 ## Edge cases
 

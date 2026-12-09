@@ -7,7 +7,7 @@
 // Save, and the values sent are always within the server limits.
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '../shared/bridge.js';
-import { plural } from '../shared/format.js';
+import { plural, relativeTime, slaText } from '../shared/format.js';
 import { Banner, ErrorState, LoadingButton, Skeleton } from '../shared/components.jsx';
 
 // Matches the server defaults and limits (src/lib/settings.js).
@@ -61,6 +61,12 @@ export default function App() {
   const [slaInput, setSlaInput] = useState(String(DEFAULTS.slaHours));
   const [followUp, setFollowUp] = useState(DEFAULTS.followUpEnabled);
   const [thresholdInput, setThresholdInput] = useState(String(DEFAULTS.criticalThreshold));
+  const [watchRequests, setWatchRequests] = useState(null);
+  const [lastRun, setLastRun] = useState(null);
+  const [watchLoading, setWatchLoading] = useState(true);
+  const [watchError, setWatchError] = useState(null);
+  const [runningWatch, setRunningWatch] = useState(false);
+  const [watchResult, setWatchResult] = useState(null);
 
   const applySettings = useCallback((settings) => {
     setSaved(settings);
@@ -91,6 +97,49 @@ export default function App() {
   useEffect(() => {
     fetchSettings();
   }, [fetchSettings]);
+
+  const fetchWatch = useCallback(async () => {
+    setWatchLoading(true);
+    setWatchError(null);
+    try {
+      const response = await invoke('getTrackedRequests', {});
+      if (response?.error) {
+        setWatchError(response.error);
+      } else {
+        setWatchRequests(response.requests ?? []);
+        setLastRun(response.lastRun ?? null);
+      }
+    } catch (err) {
+      setWatchError(err?.message || 'Something went wrong while loading tracked requests.');
+    } finally {
+      setWatchLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchWatch();
+  }, [fetchWatch]);
+
+  const handleRunWatch = async () => {
+    if (runningWatch) return;
+    setRunningWatch(true);
+    setWatchResult(null);
+    try {
+      const response = await invoke('runWatchNow', {});
+      if (response?.error) {
+        setWatchResult({ error: response.error });
+      } else if (response?.summary) {
+        setWatchResult({ summary: response.summary });
+        fetchWatch();
+      } else {
+        setWatchResult({ error: 'The watch ran, but no summary was returned.' });
+      }
+    } catch (err) {
+      setWatchResult({ error: err?.message || 'Something went wrong while running the watch.' });
+    } finally {
+      setRunningWatch(false);
+    }
+  };
 
   const slaValue = parseIntInRange(slaInput, SLA_LIMITS);
   const thresholdValue = parseIntInRange(thresholdInput, THRESHOLD_LIMITS);
@@ -319,6 +368,85 @@ export default function App() {
                 Enter a whole number between {THRESHOLD_LIMITS.min} and {THRESHOLD_LIMITS.max}.
               </p>
             ) : null}
+          </div>
+        </section>
+
+        <section className="uj-card uj-stack uj-fade-up" style={{ '--uj-delay': '240ms' }}>
+          <div className="uj-field">
+            <span className="uj-label">Daily watch</span>
+            <p className="uj-hint" style={{ margin: 0 }}>
+              Once a day, Unjam checks every tracked request: resolved blocks are cleared, and
+              requests past their SLA get one follow-up on the blocker. Run it now to verify it
+              works: it runs the same check as the daily run.
+            </p>
+            {watchLoading ? (
+              <p className="uj-muted uj-small" style={{ margin: 0 }}>
+                Loading tracked requests…
+              </p>
+            ) : watchError ? (
+              <p className="uj-small" style={{ margin: 0, color: 'var(--uj-text-danger)' }} role="alert">
+                {watchError}{' '}
+                <button type="button" className="uj-btn uj-btn--subtle uj-btn--sm" onClick={fetchWatch}>
+                  Retry
+                </button>
+              </p>
+            ) : (
+              <>
+                <p className="uj-small uj-muted" style={{ margin: 0 }}>
+                  {lastRun
+                    ? `Last watch run: ${relativeTime(lastRun.at) || 'just now'} (${lastRun.triggeredBy === 'manual' ? 'run manually' : 'scheduled'}). Checked ${lastRun.checked ?? 0}, cleared ${lastRun.cleared ?? 0}, escalated ${lastRun.escalated ?? 0}, errors ${lastRun.errors ?? 0}.`
+                    : 'The watch has not run on this site yet.'}
+                </p>
+                {watchRequests && watchRequests.length === 0 ? (
+                  <p className="uj-small uj-muted" style={{ margin: 0 }}>
+                    No requests are being tracked right now. Send an unblock request from an issue
+                    panel and it will appear here.
+                  </p>
+                ) : (
+                  <div className="uj-stack uj-stack--tight">
+                    {(watchRequests ?? []).map((request) => (
+                      <div key={request.issueKey} className="uj-stack uj-stack--tight">
+                        <span className="uj-strong uj-small">
+                          {request.issueKey} blocked by {request.blockerKey}
+                        </span>
+                        <span className="uj-muted uj-small">
+                          To {request.unblockerName ?? 'unknown'} · sent{' '}
+                          {relativeTime(request.requestedAt) || 'just now'} · SLA{' '}
+                          {slaText(request.slaHours)} ·{' '}
+                          {request.status === 'escalated'
+                            ? `escalated ${relativeTime(request.escalatedAt) || 'just now'}`
+                            : request.status === 'overdue'
+                              ? 'overdue. The next watch run will escalate it'
+                              : 'waiting within SLA'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {watchResult?.summary ? (
+              <p className="uj-small" style={{ margin: 0 }} role="status">
+                Watch run finished: checked {watchResult.summary.checked}, cleared{' '}
+                {watchResult.summary.cleared}, escalated {watchResult.summary.escalated}, errors{' '}
+                {watchResult.summary.errors}.
+              </p>
+            ) : null}
+            {watchResult?.error ? (
+              <p className="uj-small" style={{ margin: 0, color: 'var(--uj-text-danger)' }} role="alert">
+                {watchResult.error}
+              </p>
+            ) : null}
+            <div>
+              <LoadingButton
+                appearance="primary"
+                size="sm"
+                isLoading={runningWatch}
+                onClick={handleRunWatch}
+              >
+                Run watch now
+              </LoadingButton>
+            </div>
           </div>
         </section>
 

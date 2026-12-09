@@ -156,6 +156,9 @@ export default function App() {
   const [sort, setSort] = useState('cost');
   const [filter, setFilter] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [demoState, setDemoState] = useState('idle'); // idle | loading | done | error
+  const [demoResult, setDemoResult] = useState(null);
+  const [demoError, setDemoError] = useState(null);
 
   const fetchBlocks = useCallback(async (key) => {
     setLoading(true);
@@ -227,6 +230,28 @@ export default function App() {
   const handleFilterChange = (event) => {
     setFilter(event.target.value);
     setVisibleCount(PAGE_SIZE);
+  };
+
+  // Demo data is opt-in and only offered on a truly empty board
+  // (no open issues at all): the loader never overwrites existing data.
+  const handleLoadDemo = async () => {
+    setDemoState('loading');
+    setDemoError(null);
+    setDemoResult(null);
+    try {
+      const response = await invoke('loadDemoData', {});
+      if (response?.error) {
+        setDemoError(response.error);
+        setDemoState('error');
+      } else {
+        setDemoResult(response);
+        setDemoState('done');
+        fetchBlocks(projectKey);
+      }
+    } catch (err) {
+      setDemoError(err?.message || 'Something went wrong while loading the demo data.');
+      setDemoState('error');
+    }
   };
 
   if (contextState === 'resolving') {
@@ -319,12 +344,73 @@ export default function App() {
         </div>
 
         {blocks.length === 0 ? (
-          <div className="uj-card uj-fade-up" style={{ '--uj-delay': '160ms' }}>
-            <EmptyState
-              glyph="✓"
-              title="No blocked work"
-              description="Nothing in this project is waiting on another issue right now. To try Unjam, create two issues and link one to the other with “is blocked by”, then come back here."
-            />
+          <div className="uj-stack uj-fade-up" style={{ '--uj-delay': '160ms' }}>
+            <div className="uj-card">
+              <EmptyState
+                glyph="✓"
+                title="No blocked work"
+                description="Nothing in this project is waiting on another issue right now. To try Unjam, create two issues and link one to the other with “is blocked by”, then come back here."
+              />
+            </div>
+            {result.totalOpen === 0 ? (
+              <div className="uj-card uj-stack">
+                <div className="uj-stack uj-stack--tight">
+                  <span className="uj-strong">Try it with demo data</span>
+                  <p className="uj-muted uj-small" style={{ margin: 0 }}>
+                    Demo data only: first create an empty Jira project with key ORB (about 30
+                    seconds), then click the button. It adds 5 issues and 4 “is blocked by” links
+                    to that empty project, so you can see the board, the panel, and the daily
+                    watch in action. Nothing runs automatically, and it never overwrites existing
+                    data. The button only appears on an empty board. You can delete the ORB
+                    project afterwards.
+                  </p>
+                </div>
+                {demoState === 'done' && demoResult ? (
+                  <div className="uj-stack uj-stack--tight">
+                    {demoResult.projectMissing ? (
+                      <p className="uj-small" style={{ margin: 0 }}>
+                        There is no project with key ORB on this site yet. Create an empty project
+                        with key ORB first, then click the button again.
+                      </p>
+                    ) : demoResult.alreadyExists ? (
+                      <p className="uj-small" style={{ margin: 0 }}>
+                        The ORB demo project already has open issues, so nothing was created.
+                      </p>
+                    ) : (
+                      <p className="uj-small" style={{ margin: 0 }}>
+                        Demo data created: {demoResult.issues.join(', ')} with{' '}
+                        {demoResult.links.length} “is blocked by” links in the ORB project.
+                        {projectKey === 'ORB'
+                          ? ' The board above now shows the demo rows.'
+                          : ' Open the ORB project and its Unjam tab to see the demo board.'}
+                      </p>
+                    )}
+                    {demoResult.notes && demoResult.notes.length > 0
+                      ? demoResult.notes.map((note, index) => (
+                          <p key={`demo-note-${index}`} className="uj-muted uj-small" style={{ margin: 0 }}>
+                            {note}
+                          </p>
+                        ))
+                      : null}
+                  </div>
+                ) : null}
+                {demoState === 'error' ? (
+                  <p className="uj-small" style={{ margin: 0, color: 'var(--uj-text-danger)' }} role="alert">
+                    {demoError}
+                  </p>
+                ) : null}
+                <div>
+                  <LoadingButton
+                    appearance="primary"
+                    isLoading={demoState === 'loading'}
+                    disabled={demoState === 'loading' || (demoState === 'done' && demoResult?.created)}
+                    onClick={handleLoadDemo}
+                  >
+                    Load demo data
+                  </LoadingButton>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : (
           <div className="uj-stack uj-fade-up" style={{ '--uj-delay': '160ms' }}>
@@ -400,6 +486,14 @@ export default function App() {
                                     avatarUrl={block.topUnblocker.avatarUrl}
                                   />
                                   <span>{block.topUnblocker.displayName}</span>
+                                  {block.topUnblockerSource === 'reporter' ? (
+                                    <span
+                                      className="uj-muted uj-small"
+                                      title={`Reporter of ${block.blocker.key}. The blocker has no assignee, so the reporter is shown as the person to ask first.`}
+                                    >
+                                      reporter
+                                    </span>
+                                  ) : null}
                                 </span>
                               ) : (
                                 <span className="uj-muted">—</span>

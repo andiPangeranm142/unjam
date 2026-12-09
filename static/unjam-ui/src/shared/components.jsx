@@ -130,6 +130,19 @@ export function CostPill({ cost }) {
 }
 
 // ---------------------------------------------------------------------------
+// CostImpact: the block cost translated into time lost, in one sentence:
+// "Open 6 days, 2 issues waiting, due within 7 days". The sentence comes
+// from cost.impact, which scoring.js builds from the same inputs as the
+// score (age, waiting count, deadline bucket), so it never invents a money
+// value. Always visible in the hero, never hidden behind "Why this cost".
+// ---------------------------------------------------------------------------
+
+export function CostImpact({ cost }) {
+  if (!cost || !cost.impact) return null;
+  return <p className="uj-cost-impact uj-small" style={{ margin: 0 }}>{cost.impact}</p>;
+}
+
+// ---------------------------------------------------------------------------
 // StatusLozenge — Jira status lozenge by status category.
 // ---------------------------------------------------------------------------
 

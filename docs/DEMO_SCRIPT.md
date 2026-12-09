@@ -165,7 +165,7 @@ link note (in the video description).
 ## Recording checklist
 
 - [ ] ORB demo data live on the dev site (ORB-1..ORB-5, 4 links) — see
-      [DEMO_DATA.md](DEMO_DATA.md) for the mapping to the doc's original keys.
+      [DEMO_DATA.md](DEMO_DATA.md).
 - [ ] Andi has commented on ORB-3 (the test send), so the familiarity signal
       shows a live reason ("Commented on this blocker today"). Note: no
       expertise signal on this demo site — the script doesn't claim one.

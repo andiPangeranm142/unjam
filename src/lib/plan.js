@@ -6,6 +6,7 @@
 
 import { blockerKeysOf, traceBlockers } from './chain.js';
 import { buildCandidates } from './candidates.js';
+import { throwIfNeedsAuth } from './consent.js';
 import { daysBetween, scoreBlockCost, scoreUnblocker } from './scoring.js';
 import { buildDraft } from './draft.js';
 
@@ -150,6 +151,7 @@ export async function buildProjectBlocks({ jira }, projectKey, { now = new Date(
       blockerCache.set(key, blocker);
       return blocker;
     } catch (err) {
+      throwIfNeedsAuth(err);
       notes.push(`Blocker ${key} could not be read: ${err?.message ?? 'unknown error'}`);
       blockerCache.set(key, null);
       return null;
@@ -174,8 +176,17 @@ export async function buildProjectBlocks({ jira }, projectKey, { now = new Date(
         issue,
         blocker,
         // Top unblocker without TWG per row (keeps the board fast):
-        // the nearest blocker's assignee, or null when unassigned.
-        topUnblocker: blocker.assignee ?? null,
+        // the blocker's assignee first, then its reporter when the
+        // blocker has no owner. The reporter is already in hand, so
+        // this needs no extra lookup. topUnblockerSource tells the UI
+        // which one it is, so the board can label a reporter fallback
+        // instead of showing the name as if they owned the blocker.
+        // A full expert ranking per row is deliberately NOT done here:
+        // it would need a chain trace plus Teamwork Graph calls per
+        // row, which would break the board's fast no-TWG contract.
+        // The panel and the Rovo agent still rank experts properly.
+        topUnblocker: blocker.assignee ?? blocker.reporter ?? null,
+        topUnblockerSource: blocker.assignee ? 'assignee' : blocker.reporter ? 'reporter' : null,
         cost,
         ageDays,
         waitingCount,

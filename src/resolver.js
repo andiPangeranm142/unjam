@@ -6,12 +6,15 @@
 // in which case TWG comment history is unavailable and the plan notes it).
 import ResolverModule from '@forge/resolver';
 import { kvs } from '@forge/kvs';
+import { throwIfNeedsAuth } from './lib/consent.js';
+import { loadDemoData } from './lib/demo-data.js';
 import { buildDraft } from './lib/draft.js';
 import { asUserJira, asUserTwg } from './lib/forge-clients.js';
 import { buildProjectBlocks, buildUnblockPlan } from './lib/plan.js';
 import { daysBetween } from './lib/scoring.js';
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from './lib/settings.js';
-import { getTracked, trackRequest } from './lib/tracking.js';
+import { getTracked, listTracked, trackRequest } from './lib/tracking.js';
+import { getLastWatchRun, runWatch } from './lib/watch.js';
 
 // @forge/resolver is a CommonJS module whose class is its `default` export.
 // How a default import resolves depends on the toolchain: Forge's webpack
@@ -77,6 +80,7 @@ function summarizeProjectBlock(block) {
       ? { total: block.cost.total, label: block.cost.label, reasons: block.cost.reasons }
       : null,
     topUnblocker: personSummary(block.topUnblocker),
+    topUnblockerSource: block.topUnblockerSource ?? null,
     ageDays: block.ageDays,
     waitingCount: block.waitingCount,
   };
@@ -135,6 +139,7 @@ resolver.define('getUnblockPlan', async (req) => {
       draft: plan.draft ? { text: plan.draft.text } : null,
     };
   } catch (err) {
+    throwIfNeedsAuth(err);
     return { error: `Could not load the unblock plan: ${errorText(err)}` };
   }
 });
@@ -213,6 +218,7 @@ resolver.define('sendRequest', async (req) => {
       notes,
     };
   } catch (err) {
+    throwIfNeedsAuth(err);
     return { error: `Could not send the request: ${errorText(err)}` };
   }
 });
@@ -238,6 +244,7 @@ resolver.define('getProjectBlocks', async (req) => {
       blocks: result.blocks.map(summarizeProjectBlock),
     };
   } catch (err) {
+    throwIfNeedsAuth(err);
     return { error: `Could not load blocked work: ${errorText(err)}` };
   }
 });
@@ -279,6 +286,89 @@ resolver.define('saveSettings', async (req) => {
     return { settings };
   } catch (err) {
     return { error: `Could not save settings: ${errorText(err)}` };
+  }
+});
+
+// ---------------------------------------------------------------------------
+// loadDemoData: create the ORB demo scenario (docs/DEMO_DATA.md) as the
+// clicking user. Opt-in only: the project page offers the button solely
+// on an empty board, and the loader itself refuses to seed into a project
+// that already has open issues, so existing data is never overwritten.
+// ---------------------------------------------------------------------------
+
+resolver.define('loadDemoData', async (req) => {
+  try {
+    const result = await loadDemoData(asUserJira(), {
+      now: new Date(),
+      fallbackAccountId: req?.context?.accountId ?? null,
+    });
+    return result;
+  } catch (err) {
+    throwIfNeedsAuth(err);
+    return { error: `Could not load the demo data: ${errorText(err)}` };
+  }
+});
+
+// ---------------------------------------------------------------------------
+// getTrackedRequests: every request the daily watch is following, plus
+// the last watch run (scheduled or manual). The admin page renders this
+// as its "Tracked requests" section.
+// ---------------------------------------------------------------------------
+
+resolver.define('getTrackedRequests', async () => {
+  try {
+    const records = await listTracked(kvs);
+    const nowMs = Date.now();
+    const requests = records.map((record) => {
+      const requestedAtMs = Date.parse(record.requestedAt);
+      const slaHours = record.slaHours ?? 48;
+      const deadlineMs = requestedAtMs + slaHours * 60 * 60 * 1000;
+      const overdue = Number.isFinite(deadlineMs) && nowMs > deadlineMs;
+      return {
+        issueKey: record.issueKey,
+        blockerKey: record.blockerKey,
+        unblockerName: record.unblockerName ?? null,
+        requestedAt: record.requestedAt,
+        slaHours,
+        slaDeadline: Number.isFinite(deadlineMs) ? new Date(deadlineMs).toISOString() : null,
+        escalatedAt: record.escalatedAt ?? null,
+        status: record.escalatedAt ? 'escalated' : overdue ? 'overdue' : 'waiting',
+      };
+    });
+    const lastRun = await getLastWatchRun(kvs);
+    return { requests, lastRun };
+  } catch (err) {
+    return { error: `Could not load tracked requests: ${errorText(err)}` };
+  }
+});
+
+// ---------------------------------------------------------------------------
+// runWatchNow: run the daily watch on demand, as the invoking admin.
+// Calls the SAME runWatch code as the scheduled trigger (src/lib/watch.js):
+// no duplicated logic, and the same anti-double-escalation guard applies.
+// Follow-up comments post as the admin who clicked the button, not as
+// the app; the scheduled run still posts as the app.
+// ---------------------------------------------------------------------------
+
+resolver.define('runWatchNow', async () => {
+  try {
+    const summary = await runWatch({
+      jira: asUserJira(),
+      storage: kvs,
+      now: new Date(),
+      triggeredBy: 'manual',
+    });
+    return {
+      summary: {
+        checked: summary.checked ?? 0,
+        cleared: summary.cleared ?? 0,
+        escalated: summary.escalated ?? 0,
+        errors: summary.errors ?? 0,
+      },
+    };
+  } catch (err) {
+    throwIfNeedsAuth(err);
+    return { error: `Could not run the watch: ${errorText(err)}` };
   }
 });
 

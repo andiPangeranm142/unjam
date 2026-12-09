@@ -10,6 +10,7 @@ import { ageText, plural, relativeTime, slaText } from '../shared/format.js';
 import {
   Avatar,
   Banner,
+  CostImpact,
   CostPill,
   EmptyState,
   ErrorState,
@@ -124,6 +125,7 @@ function Hero({ plan, nearestBlocker, summaryParts, delay }) {
             <span className="uj-small uj-muted">{summaryParts.join(' · ')}</span>
           ) : null}
         </div>
+        {cost ? <CostImpact cost={cost} /> : null}
         <p className="uj-small uj-muted" style={{ margin: 0 }}>
           {nearestBlocker.summary}
         </p>

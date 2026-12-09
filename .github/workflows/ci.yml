@@ -1,0 +1,31 @@
+# Unjam CI: tests, manifest validation, and the end-to-end smoke test.
+# No deploy step, no secrets, and nothing here needs Atlassian
+# credentials or network access to Atlassian: every check runs locally
+# against fakes (see scripts/smoke.mjs).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test
+      - name: Validate manifest
+        run: npm run validate
+      - name: Run smoke test
+        run: npm run smoke

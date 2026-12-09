@@ -17,7 +17,7 @@ import { asUserJira, asUserTwg } from './lib/forge-clients.js';
 import { buildProjectBlocks, buildUnblockPlan } from './lib/plan.js';
 import { daysBetween } from './lib/scoring.js';
 import { DEFAULT_SETTINGS, getSettings } from './lib/settings.js';
-import { trackRequest } from './lib/tracking.js';
+import { getTracked, trackRequest } from './lib/tracking.js';
 
 const MAX_UNBLOCKERS = 6;
 const MAX_PROJECT_BLOCKS = 10;
@@ -404,5 +404,51 @@ export async function sendUnblockRequest(payload) {
     };
   } catch (err) {
     return { error: `Could not send the unblock request: ${errorText(err)}` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// getRequestStatus: "Has my unblock request been answered?"
+// ---------------------------------------------------------------------------
+// Read-only: reads the tracking record sendUnblockRequest stored in KVS.
+// A missing record is a normal answer, not an error: it means no request
+// was ever sent for this issue, and the response says so honestly instead
+// of guessing a status.
+
+export async function getRequestStatus(payload) {
+  try {
+    const issueKey = resolveIssueKey(payload);
+    if (!issueKey) {
+      return { error: 'No issue specified. Open an issue in Jira or provide an issueKey.' };
+    }
+    const record = await getTracked(kvs, issueKey);
+    if (!record) {
+      return {
+        issueKey,
+        tracked: false,
+        status: null,
+        slaHours: null,
+        requestedAt: null,
+        escalatedAt: null,
+        blockerKey: null,
+        unblockerName: null,
+        notes: [
+          `No unblock request has been sent for ${issueKey} yet, so there is no request status to report.`,
+        ],
+      };
+    }
+    return {
+      issueKey: record.issueKey,
+      tracked: true,
+      status: record.status,
+      slaHours: record.slaHours,
+      requestedAt: record.requestedAt,
+      escalatedAt: record.escalatedAt ?? null,
+      blockerKey: record.blockerKey,
+      unblockerName: record.unblockerName,
+      notes: [],
+    };
+  } catch (err) {
+    return { error: `Could not load request status: ${errorText(err)}` };
   }
 }
