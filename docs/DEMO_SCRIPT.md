@@ -130,7 +130,7 @@ Andi back. Alternatively, show Rovo Studio with the Unjam tools listed.
 
 **Say:**
 
-> "The same five tools are exposed over MCP — so a custom agent in Rovo
+> "The same six tools are exposed over MCP — so a custom agent in Rovo
 > Studio, or an external client like Claude or Cursor, can ask Unjam the same
 > questions."
 
