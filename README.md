@@ -48,8 +48,8 @@ For every blocked issue, Unjam:
 | **Jira project page** (Custom UI) | All blocked work in the project, ranked by block cost: waiting issue, blocked by, age, waiting count, cost badge, and top unblocker — with sorting, filtering, and a summary of blocked / critical / open work. |
 | **Admin settings page** (Custom UI, Configure) | Jira admins set the follow-up SLA duration (default 48h), turn automatic follow-up on or off, and set the cost threshold that counts a blocker as "critical" on the board. Reach it from Manage apps → Unjam → Configure. |
 | **Rovo agent "Unjam"** | Ask in plain language: "Who can unblock this issue?", "What is the most expensive blocker in this project?", "Draft an unblock request for me." The agent always shows the draft and asks for confirmation before sending anything. |
-| **Rovo skill `unblock-playbook`** | A step-by-step playbook that orchestrates the five actions — trace → rank → weigh → draft → confirm → send → track — including SLA rules and edge cases. |
-| **MCP tools (`rovo:mcp`)** | The same five actions exposed as MCP tools for custom agents in Rovo Studio and external MCP clients (Claude, Cursor, VS Code). |
+| **Rovo skill `unblock-playbook`** | A step-by-step playbook that orchestrates the six actions — trace → rank → weigh → draft → confirm → send → track — including SLA rules and edge cases. |
+| **MCP tools (`rovo:mcp`)** | The same six actions exposed as MCP tools for custom agents in Rovo Studio and external MCP clients (Claude, Cursor, VS Code). |
 | **Daily watch** (scheduled trigger) | Once a day, checks every tracked request: escalates past-SLA requests with a follow-up comment, and clears tracking (with a "cleared" comment) when the blocker resolves. |
 
 ## How it works
@@ -65,7 +65,7 @@ For every blocked issue, Unjam:
                         │   resolver.js               │
                         └──────────────┬──────────────┘
                                        │
-   Rovo chat ──► Rovo agent "Unjam" ──►│  index.js (5 action handlers)
+   Rovo chat ──► Rovo agent "Unjam" ──►│  index.js (6 action handlers)
    Rovo Studio / MCP clients ──► rovo:mcp ──►│
    Daily schedule ──► scheduled.js ──►│
                                        ▼
@@ -107,11 +107,11 @@ REST only — Teamwork Graph is user-scoped).
 | `jira:projectPage` | `unjam-project-page` | The project-wide view: every blocked issue ranked by what the wait costs. |
 | `jira:adminPage` | `unjam-admin-page` | Admin settings (Configure page): SLA duration, follow-up on/off, critical cost threshold. |
 | `rovo:agent` | `unjam-agent` | Plain-language access to the same engine ("Who can unblock this?"). |
-| `action` × 5 | `get-blockers`, `find-unblockers`, `get-block-cost`, `draft-unblock-request`, `send-unblock-request` | The executable capabilities the agent, the skill, and MCP all share. Four read-only (`GET`), one write (`CREATE`, confirmation-gated). |
+| `action` × 6 | `get-blockers`, `find-unblockers`, `get-block-cost`, `draft-unblock-request`, `send-unblock-request`, `get-request-status` | The executable capabilities the agent, the skill, and MCP all share. Five read-only (`GET`), one write (`CREATE`, confirmation-gated). |
 | `rovo:skill` | `unblock-playbook` | The multi-step playbook: trace → rank → weigh → draft → confirm → send → track, plus SLA and edge-case rules. |
-| `rovo:mcp` | `unjam-mcp` | Exposes the five actions as MCP tools for Rovo Studio agents and external AI clients. |
+| `rovo:mcp` | `unjam-mcp` | Exposes the six actions as MCP tools for Rovo Studio agents and external AI clients. |
 | `scheduledTrigger` | `unjam-daily-watch` | Daily SLA watch: escalate past-SLA requests, clear resolved ones. |
-| `function` × 7 | `resolver`, the five action functions, `watch` | Backing functions for the UI resolver, the Rovo actions, and the daily watch. |
+| `function` × 8 | `resolver`, the six action functions, `watch` | Backing functions for the UI resolver, the Rovo actions, and the daily watch. |
 
 ## The scoring model
 
@@ -227,7 +227,7 @@ The agent shows the draft and asks for confirmation before sending anything.
 
 ### MCP endpoint
 
-Each installation exposes the five tools at:
+Each installation exposes the six tools at:
 
 ```
 https://mcp.atlassian.com/forge/<appId>
@@ -253,8 +253,8 @@ rate-limited payments API, and an unassigned legal approval. Full details
 | Bonus | How Unjam qualifies |
 | --- | --- |
 | **Teamwork Graph** | Consumes the Teamwork Graph API (`requestTeamworkGraph`) for the people signals behind every recommendation: assigned work (workload), commenters (familiarity), and team membership (team fit). The graph is the reason the ranking knows about *people*, not just issues. |
-| **Rovo Agents** | A full Rovo agent (`rovo:agent`) with a file-based prompt, three conversation starters, five actions, and a `rovo:skill` playbook that orchestrates them — not a single-action demo. |
-| **Atlassian MCP** | A `rovo:mcp` module exposing the same five actions as MCP tools, usable from Rovo Studio agents and external MCP clients at `https://mcp.atlassian.com/forge/<appId>`. |
+| **Rovo Agents** | A full Rovo agent (`rovo:agent`) with a file-based prompt, three conversation starters, six actions, and a `rovo:skill` playbook that orchestrates them — not a single-action demo. |
+| **Atlassian MCP** | A `rovo:mcp` module exposing the same six actions as MCP tools, usable from Rovo Studio agents and external MCP clients at `https://mcp.atlassian.com/forge/<appId>`. |
 
 ## Limitations and verification items
 

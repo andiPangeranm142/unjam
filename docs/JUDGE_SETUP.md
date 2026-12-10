@@ -176,8 +176,9 @@ unavailable — the panel, project page, and daily watch still work.
 2. The endpoint is `https://mcp.atlassian.com/forge/<appId>`, where `<appId>` is
    the UUID portion of `app.id` in the submission's manifest.
 3. Add it as a remote MCP server in Claude, Cursor, or VS Code and authorize
-   with OAuth. The five tools (`get-blockers`, `find-unblockers`,
-   `get-block-cost`, `draft-unblock-request`, `send-unblock-request`) appear
+   with OAuth. The six tools (`get-blockers`, `find-unblockers`,
+   `get-block-cost`, `draft-unblock-request`, `send-unblock-request`,
+   `get-request-status`) appear
    and behave exactly as they do in Rovo chat.
 
 ## 7. Try the admin settings (1 minute)
