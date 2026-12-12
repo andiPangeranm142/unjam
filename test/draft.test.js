@@ -60,7 +60,7 @@ describe('buildDraft', () => {
     expect(text).toContain('3 issues waiting');
     expect(text).toContain('Due 2026-11-20');
     expect(text).toContain('Block cost: High');
-    expect(text).toContain('Could you share a quick status update or unblock ORB-31?');
+    expect(text).toContain('Could you share where this stands, or unblock ORB-31?');
   });
 
   test('omits context fragments it does not know', () => {
@@ -118,6 +118,8 @@ describe('buildEscalationDraft', () => {
     expect(text).toContain('blocked by ORB-31 for 4 days');
     expect(text).toContain("haven't heard back yet");
     expect(text).toContain('who else might help unblock ORB-31');
+    expect(text).not.toContain('—');
+    expect(text).not.toMatch(/updat/i);
     const mention = findMention(adf);
     expect(mention).toEqual({
       type: 'mention',

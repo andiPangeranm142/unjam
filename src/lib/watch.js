@@ -8,6 +8,10 @@
 // testable without @forge/api and never imports it.
 //
 // For every tracked unblock request:
+//  - Ghost record (the issue key now belongs to a different issue than
+//    the one the request was sent for, because a project or issue was
+//    deleted and recreated) -> delete the record silently. A ghost must
+//    never escalate or post a cleared comment on the new issue.
 //  - Blocker Done, waiting issue Done, or the "is blocked by" link gone
 //    -> post a "cleared" comment to the WAITING issue and clear tracking.
 //       A failed comment still clears the record (the block is gone either
@@ -24,7 +28,7 @@
 import { buildEscalationDraft } from './draft.js';
 import { throwIfNeedsAuth } from './consent.js';
 import { DEFAULT_SETTINGS, getSettings } from './settings.js';
-import { clearTracked, listTracked, markEscalated, SLA_HOURS } from './tracking.js';
+import { clearTracked, ghostReason, listTracked, markEscalated, stampIdentity, SLA_HOURS } from './tracking.js';
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
@@ -96,11 +100,17 @@ export async function processRecord(jira, record, now, { storage, followUpEnable
     }
   }
 
-  // The waiting issue itself is gone: nothing to notify, just clear.
-  if (waitingGone) {
+  // Ghost record: the key now belongs to a different issue than the one
+  // the request was sent for. Delete silently; never escalate or post a
+  // cleared comment on an issue the request was never about. This also
+  // covers the waiting issue being gone (nothing to notify).
+  if (ghostReason(record, { waiting, blocker, waitingGone, blockerGone })) {
     await clearTracked(storage, issueKey);
     return 'cleared';
   }
+  // A legacy record that passed validation gets stamped with the live
+  // IDs, so the next run checks identity exactly.
+  await stampIdentity(storage, record, { waiting, blocker });
 
   const blockerDone = blockerGone || blocker?.statusCategory === 'done';
   const waitingDone = waiting.statusCategory === 'done';
@@ -112,8 +122,11 @@ export async function processRecord(jira, record, now, { storage, followUpEnable
         issueKey,
         clearedCommentAdf(record, { blockerDone, waitingDone, blockerGone }),
       );
-    } catch {
+    } catch (err) {
       // Comment failed: still clear, the block is gone either way.
+      // A consent error is the exception: on a manual run it must
+      // surface so the admin sees the consent prompt.
+      throwIfNeedsAuth(err);
     }
     await clearTracked(storage, issueKey);
     return 'cleared';

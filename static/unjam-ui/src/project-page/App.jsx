@@ -1,24 +1,26 @@
-// Project page — blocked-work board (Custom UI).
+// Project page: blocked-work board (Custom UI).
 //
-// Rebuild of the UI Kit project page (see the uikit-fallback branch):
-// all blocked work in the project, costliest first, with the top
-// unblocker for each pair. All data comes from the getProjectBlocks
-// resolver; nothing here is hardcoded.
+// All blocked work in the project, costliest first, with the person to
+// ask first for each pair (the blocker assignee, or its reporter when
+// unassigned; the ranked who-can-unblock list lives in the issue
+// panel). All data comes from the getProjectBlocks resolver; nothing
+// here is hardcoded.
 //
-// Behaviour carried over from the UI Kit page:
-// - one row per (issue, blocker) pair — an issue with two open blockers
-//   appears twice — keyed `${issue.key}::${blocker.key}`;
+// - one row per (issue, blocker) pair: an issue with two open blockers
+//   appears twice, keyed `${issue.key}::${blocker.key}`. The Blocked
+//   stat counts distinct blocked issues, not pairs;
 // - issue keys navigate via router.navigate (openIssue): plain <a href>
 //   links are blocked inside the Forge iframe;
-// - the header summary, the empty state, and the notes section are
-//   verbatim from the old page.
-// One deliberate change: "critical" now means cost.total at or above the
-// admin-configurable criticalThreshold, not the fixed 'Critical' label.
+// - a partial board (a blocker could not be read, or the scan was
+//   truncated) is bannered as partial, never shown as an all-clear;
+// - "critical" means cost.total at or above the admin-configurable
+//   criticalThreshold.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getContext, invoke, openIssue } from '../shared/bridge.js';
 import { ageTextFromDays, relativeTime } from '../shared/format.js';
 import {
   Avatar,
+  Banner,
   CostPill,
   EmptyState,
   ErrorState,
@@ -112,7 +114,7 @@ function BoardSkeleton() {
                 <th>Age</th>
                 <th>Waiting</th>
                 <th>Cost</th>
-                <th>Top unblocker</th>
+                <th>Ask first</th>
               </tr>
             </thead>
             <tbody>
@@ -203,9 +205,11 @@ export default function App() {
 
   const blocks = result?.blocks ?? [];
   const threshold = result?.settings?.criticalThreshold ?? DEFAULT_CRITICAL_THRESHOLD;
-  const criticalCount = blocks.filter(
-    (block) => typeof block?.cost?.total === 'number' && block.cost.total >= threshold,
-  ).length;
+  const criticalCount = new Set(
+    blocks
+      .filter((block) => typeof block?.cost?.total === 'number' && block.cost.total >= threshold)
+      .map((block) => block.issue.key),
+  ).size;
 
   // Filter first, then sort; the original (costliest-first) order breaks
   // ties so every sort is stable.
@@ -225,7 +229,7 @@ export default function App() {
   }, [blocks, sort, filter]);
 
   const visibleBlocks = sortedBlocks.slice(0, visibleCount);
-  const updatedText = result?.generatedAt ? relativeTime(result.generatedAt) : '';
+  const refreshedText = result?.generatedAt ? relativeTime(result.generatedAt) : '';
 
   const handleFilterChange = (event) => {
     setFilter(event.target.value);
@@ -243,6 +247,7 @@ export default function App() {
       if (response?.error) {
         setDemoError(response.error);
         setDemoState('error');
+        fetchBlocks(projectKey);
       } else {
         setDemoResult(response);
         setDemoState('done');
@@ -296,7 +301,7 @@ export default function App() {
 
   if (!result) return null;
 
-  const summary = `${result.blockedCount} blocked · ${criticalCount} critical · ${result.totalOpen} open issues — costliest blockers first.`;
+  const summary = `${result.blockedCount} blocked issues · ${criticalCount} critical · ${result.totalOpen} open issues, costliest blockers first.`;
 
   return (
     <div className="uj-root uj-root--wide">
@@ -305,7 +310,7 @@ export default function App() {
           <div className="uj-row uj-row--spread uj-row--wrap">
             <h1 className="uj-heading uj-heading--lg">Blocked work</h1>
             <div className="uj-row">
-              {updatedText ? <span className="uj-muted uj-small">Updated {updatedText}</span> : null}
+              {refreshedText ? <span className="uj-muted uj-small">Refreshed {refreshedText}</span> : null}
               <LoadingButton
                 appearance="subtle"
                 size="sm"
@@ -343,16 +348,69 @@ export default function App() {
           />
         </div>
 
+        {result.isPartial ? (
+          <Banner appearance="warning" title="Partial data">
+            {(result.partialReasons ?? []).map((reason, index) => (
+              <div key={`partial-${index}`}>{reason}</div>
+            ))}
+          </Banner>
+        ) : null}
+
+        {demoState === 'error' && demoError ? (
+          <Banner appearance="danger" title="Demo data was not fully created">
+            {demoError}
+          </Banner>
+        ) : null}
+        {demoState === 'done' && demoResult ? (
+          <Banner appearance="success" title="Demo data">
+            {demoResult.projectMissing ? (
+              <div>
+                There is no project with key ORB on this site yet. Create an empty project with
+                key ORB first, then click the button again.
+              </div>
+            ) : demoResult.alreadyExists ? (
+              <div>The ORB demo project already has open issues, so nothing was created.</div>
+            ) : (
+              <div>
+                Demo data created: {demoResult.issues.join(', ')} with {demoResult.links.length}{' '}
+                "is blocked by" links in the ORB project.
+                {projectKey === 'ORB'
+                  ? ' The board now shows the demo rows.'
+                  : ' Open the ORB project and its Unjam tab to see the demo board.'}
+              </div>
+            )}
+            {(demoResult.notes ?? []).map((note, index) => (
+              <div key={`demo-note-${index}`}>{note}</div>
+            ))}
+          </Banner>
+        ) : null}
+
         {blocks.length === 0 ? (
           <div className="uj-stack uj-fade-up" style={{ '--uj-delay': '160ms' }}>
             <div className="uj-card">
-              <EmptyState
-                glyph="✓"
-                title="No blocked work"
-                description="Nothing in this project is waiting on another issue right now. To try Unjam, create two issues and link one to the other with “is blocked by”, then come back here."
-              />
+              {result.isPartial ? (
+                <EmptyState
+                  glyph="!"
+                  title="Could not check every blocker"
+                  description="A blocker could not be read, so this project may still have blocked work. This is not an all-clear."
+                >
+                  <button
+                    type="button"
+                    className="uj-btn uj-btn--subtle uj-btn--sm"
+                    onClick={() => fetchBlocks(projectKey)}
+                  >
+                    Try again
+                  </button>
+                </EmptyState>
+              ) : (
+                <EmptyState
+                  glyph="✓"
+                  title="No blocked work"
+                  description="Nothing in this project is waiting on another issue right now. To try Unjam, create two issues and link one to the other with “is blocked by”, then come back here."
+                />
+              )}
             </div>
-            {result.totalOpen === 0 ? (
+            {result.totalOpen === 0 && !result.isPartial ? (
               <div className="uj-card uj-stack">
                 <div className="uj-stack uj-stack--tight">
                   <span className="uj-strong">Try it with demo data</span>
@@ -365,40 +423,6 @@ export default function App() {
                     project afterwards.
                   </p>
                 </div>
-                {demoState === 'done' && demoResult ? (
-                  <div className="uj-stack uj-stack--tight">
-                    {demoResult.projectMissing ? (
-                      <p className="uj-small" style={{ margin: 0 }}>
-                        There is no project with key ORB on this site yet. Create an empty project
-                        with key ORB first, then click the button again.
-                      </p>
-                    ) : demoResult.alreadyExists ? (
-                      <p className="uj-small" style={{ margin: 0 }}>
-                        The ORB demo project already has open issues, so nothing was created.
-                      </p>
-                    ) : (
-                      <p className="uj-small" style={{ margin: 0 }}>
-                        Demo data created: {demoResult.issues.join(', ')} with{' '}
-                        {demoResult.links.length} “is blocked by” links in the ORB project.
-                        {projectKey === 'ORB'
-                          ? ' The board above now shows the demo rows.'
-                          : ' Open the ORB project and its Unjam tab to see the demo board.'}
-                      </p>
-                    )}
-                    {demoResult.notes && demoResult.notes.length > 0
-                      ? demoResult.notes.map((note, index) => (
-                          <p key={`demo-note-${index}`} className="uj-muted uj-small" style={{ margin: 0 }}>
-                            {note}
-                          </p>
-                        ))
-                      : null}
-                  </div>
-                ) : null}
-                {demoState === 'error' ? (
-                  <p className="uj-small" style={{ margin: 0, color: 'var(--uj-text-danger)' }} role="alert">
-                    {demoError}
-                  </p>
-                ) : null}
                 <div>
                   <LoadingButton
                     appearance="primary"
@@ -459,7 +483,7 @@ export default function App() {
                           <th>Age</th>
                           <th>Waiting</th>
                           <th>Cost</th>
-                          <th>Top unblocker</th>
+                          <th>Ask first</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -473,9 +497,9 @@ export default function App() {
                             </td>
                             <td className="uj-num">{ageTextFromDays(block.ageDays)}</td>
                             <td className="uj-num">
-                              {typeof block.waitingCount === 'number' ? block.waitingCount : '—'}
+                              {typeof block.waitingCount === 'number' ? block.waitingCount : '-'}
                             </td>
-                            <td>{block.cost ? <CostPill cost={block.cost} /> : <span className="uj-muted">—</span>}</td>
+                            <td>{block.cost ? <CostPill cost={block.cost} /> : <span className="uj-muted">-</span>}</td>
                             <td>
                               {block.topUnblocker ? (
                                 <span className="pp-unblocker">
@@ -496,7 +520,7 @@ export default function App() {
                                   ) : null}
                                 </span>
                               ) : (
-                                <span className="uj-muted">—</span>
+                                <span className="uj-muted">-</span>
                               )}
                             </td>
                           </tr>
@@ -519,6 +543,10 @@ export default function App() {
                       </button>
                     ) : null}
                   </div>
+                  <p className="uj-muted uj-small" style={{ margin: '8px 0 0' }}>
+                    Ask first is the blocker assignee, or its reporter when unassigned. Open the
+                    waiting issue for the ranked who-can-unblock list with reasons.
+                  </p>
                 </>
               )}
             </div>

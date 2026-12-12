@@ -44,9 +44,9 @@ export function buildDraft({ waitingIssue, blocker, unblocker, cost, ageDays = n
     contextFragments.push(`Block cost: ${cost.label}`);
   }
 
-  const openingText = `Hi @${name} — ${waitingIssue.key} "${waitingIssue.summary}" is blocked by ${blocker.key} "${blocker.summary}".`;
+  const openingText = `Hi @${name}, ${waitingIssue.key} "${waitingIssue.summary}" is blocked by ${blocker.key} "${blocker.summary}".`;
   const contextText = contextFragments.length > 0 ? contextFragments.join(' · ') : null;
-  const askText = `Could you share a quick status update or unblock ${blocker.key}? Thanks!`;
+  const askText = `Could you share where this stands, or unblock ${blocker.key}? Thanks!`;
 
   const text = [openingText, contextText, askText].filter(Boolean).join('\n\n');
 
@@ -54,7 +54,7 @@ export function buildDraft({ waitingIssue, blocker, unblocker, cost, ageDays = n
     paragraph([
       textNode('Hi '),
       mentionNode(unblocker),
-      textNode(` — ${waitingIssue.key} "${waitingIssue.summary}" is blocked by ${blocker.key} "${blocker.summary}".`),
+      textNode(`, ${waitingIssue.key} "${waitingIssue.summary}" is blocked by ${blocker.key} "${blocker.summary}".`),
     ]),
   ];
   if (contextText) content.push(paragraph([textNode(contextText)]));
@@ -71,8 +71,8 @@ export function buildEscalationDraft({ waitingIssue, blocker, unblocker, daysWai
     daysWaiting !== null && daysWaiting !== undefined
       ? `, which has now been blocked by ${blocker.key} for ${daysWaiting} day${daysWaiting === 1 ? '' : 's'}`
       : `, which is still blocked by ${blocker.key}`;
-  const openingText = `Hi @${name} — following up on ${waitingIssue.key} "${waitingIssue.summary}"${ageClause}.`;
-  const askText = `We reached out earlier and haven't heard back yet. Could you share a quick status update, or let us know who else might help unblock ${blocker.key}? Thanks!`;
+  const openingText = `Hi @${name}, following up on ${waitingIssue.key} "${waitingIssue.summary}"${ageClause}.`;
+  const askText = `We reached out earlier and haven't heard back yet. Could you share where this stands, or let us know who else might help unblock ${blocker.key}? Thanks!`;
 
   const text = `${openingText}\n\n${askText}`;
 
@@ -80,7 +80,7 @@ export function buildEscalationDraft({ waitingIssue, blocker, unblocker, daysWai
     paragraph([
       textNode('Hi '),
       mentionNode(unblocker),
-      textNode(` — following up on ${waitingIssue.key} "${waitingIssue.summary}"${ageClause}.`),
+      textNode(`, following up on ${waitingIssue.key} "${waitingIssue.summary}"${ageClause}.`),
     ]),
     paragraph([textNode(askText)]),
   ]);

@@ -50,15 +50,19 @@ function blockedSetup() {
       [ari45]: [],
     },
     assignedWork: {
-      'u-priya': [{ key: 'ORB-99', summary: 'One thing', status: 'In Progress', webUrl: null }],
+      'u-priya': [{ key: 'ORB-99', status: 'In Progress' }],
       'u-daniel': Array.from({ length: 7 }, (_, i) => ({
-        key: `ORB-9${i}`, summary: `Busy ${i}`, status: 'In Progress', webUrl: null,
+        key: `ORB-9${i}`, status: 'In Progress',
       })),
+      'u-sofia': [{ key: 'ORB-98', status: 'Done' }],
+      'u-maya': [{ key: 'ORB-97', status: 'In Progress' }],
     },
     teams: {
-      'u-maya': [{ id: 'team-mobile', displayName: 'Mobile' }],
-      'u-jonas': [{ id: 'team-mobile', displayName: 'Mobile' }],
-      'u-priya': [{ id: 'team-mobile', displayName: 'Mobile' }],
+      'u-maya': [{ id: 'team-mobile' }],
+      'u-jonas': [{ id: 'team-mobile' }],
+      'u-priya': [{ id: 'team-mobile' }],
+      'u-sofia': [{ id: 'team-legal' }],
+      'u-daniel': [{ id: 'team-legal' }],
     },
   });
   return { jira, twg, waiting, blocker31, blocker27 };
@@ -86,11 +90,15 @@ describe('buildUnblockPlan — blocked issue', () => {
     const totals = plan.unblockers.map((u) => u.total);
     expect([...totals].sort((a, b) => b - a)).toEqual(totals);
 
-    // Cost from the most expensive (oldest) blocker ORB-27: age 20d = 33,
-    // waiting 1 = 8, due in 6 days = 14, priority High = 7 -> 62, High.
+    // One primary blocker everywhere: ORB-31 (nearest open blocker)
+    // drives the cost, the draft, and the send. Cost: age 13d = 25,
+    // waiting 3 = 16, due in 6 days = 14, priority High = 7 -> 62, High.
+    expect(plan.primaryBlocker.key).toBe('ORB-31');
+    expect(plan.otherOpenBlockerCount).toBe(1);
     expect(plan.cost.total).toBe(62);
     expect(plan.cost.label).toBe('High');
-    expect(plan.cost.breakdown).toEqual({ age: 33, waiting: 8, deadline: 14, priority: 7 });
+    expect(plan.cost.breakdown).toEqual({ age: 25, waiting: 16, deadline: 14, priority: 7 });
+    expect(plan.isPartial).toBe(false);
 
     // Draft for the top unblocker + the nearest open blocker (ORB-31).
     expect(plan.draft.text).toContain('@Priya Nair');
@@ -106,10 +114,57 @@ describe('buildUnblockPlan — blocked issue', () => {
 
   test('a missing waiting count is assumed to be 1 and noted', async () => {
     const { jira, twg } = blockedSetup();
-    jira.failCount.add('ORB-27'); // the oldest blocker: waitingCount becomes null
+    jira.failCount.add('ORB-31'); // the primary blocker: waitingCount becomes null
     const plan = await buildUnblockPlan({ jira, twg }, 'ORB-45', { cloudId: CLOUD_ID, now: NOW });
     expect(plan.cost.breakdown.waiting).toBe(8);
-    expect(plan.notes.some((n) => n.includes('ORB-27') && n.includes('could not be read'))).toBe(true);
+    expect(plan.notes.some((n) => n.includes('ORB-31') && n.includes('could not be read'))).toBe(true);
+  });
+
+  test('an unreadable blocker means no false all-clear', async () => {
+    const jira = new FakeJira([
+      makeIssue({ key: 'ORB-45', issueLinks: [blocksLink('ORB-31')] }),
+      makeIssue({ key: 'ORB-31', issueLinks: [] }),
+    ]);
+    jira.failGet.add('ORB-31');
+    const plan = await buildUnblockPlan({ jira, twg: new FakeTwg() }, 'ORB-45', {
+      cloudId: CLOUD_ID,
+      now: NOW,
+    });
+    expect(plan.isBlocked).toBe(false);
+    expect(plan.isPartial).toBe(true);
+    expect(plan.partialReasons.join(' ')).toMatch(/could not be read/);
+    expect(plan.notes.join(' ')).not.toContain('not blocked by any open issue');
+  });
+
+  test('the candidate cap keeps the top scorers, not the first discovered', async () => {
+    const { jira, twg } = blockedSetup();
+    // Eight strong experts discovered after the blocker owners: under
+    // the old discovery-order cap they were cut before scoring.
+    jira.resolvedSimilar = Array.from({ length: 8 }, (_, i) =>
+      makeIssue({
+        key: `ORB-2${i}`,
+        assignee: makePerson(`u-extra-${i}`, `Extra ${i}`),
+        resolved: '2026-11-13T00:00:00.000Z',
+        statusCategory: 'done',
+      }),
+    );
+    const plan = await buildUnblockPlan({ jira, twg }, 'ORB-45', { cloudId: CLOUD_ID, now: NOW });
+    expect(plan.unblockers).toHaveLength(6);
+    const totals = plan.unblockers.map((u) => u.total);
+    expect([...totals].sort((a, b) => b - a)).toEqual(totals);
+    expect(plan.notes.some((n) => n.includes('top 6 of'))).toBe(true);
+  });
+
+  test('the invoking user is flagged when they are a candidate', async () => {
+    const { jira, twg } = blockedSetup();
+    const plan = await buildUnblockPlan({ jira, twg }, 'ORB-45', {
+      cloudId: CLOUD_ID,
+      now: NOW,
+      viewerAccountId: 'u-priya',
+    });
+    expect(plan.unblockers[0].accountId).toBe('u-priya');
+    expect(plan.unblockers[0].isViewer).toBe(true);
+    expect(plan.unblockers.slice(1).every((u) => !u.isViewer)).toBe(true);
   });
 
   test('partial TWG failure still yields a plan with honest notes', async () => {
@@ -237,7 +292,8 @@ describe('buildProjectBlocks', () => {
     ]);
     jira.truncated = true;
     const result = await buildProjectBlocks({ jira, twg: new FakeTwg() }, 'ORB', { now: NOW, maxIssues: 100 });
-    expect(result.notes.some((n) => n.includes('truncated at 100'))).toBe(true);
+    expect(result.notes.some((n) => n.includes('truncated at 200'))).toBe(true);
+    expect(result.isPartial).toBe(true);
   });
 
   test('an empty project reports no blocked work', async () => {

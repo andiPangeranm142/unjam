@@ -67,6 +67,10 @@ export class FakeJira {
     this.failCount = new Set();
     this.failResolved = false;
     this.truncated = false;
+    this.permissions = { siteAdmin: true, projectAdmin: true };
+    this.peopleDirectory = [];
+    this.priorities = ['Highest', 'High', 'Medium', 'Low', 'Lowest'];
+    this.projectIssueTypes = ['Task', 'Bug', 'Story'];
   }
 
   async getIssue(key) {
@@ -96,53 +100,87 @@ export class FakeJira {
     return { id: `comment-${this.comments.length}` };
   }
 
-  async findPerson() {
-    return null;
+  async findPerson(text) {
+    const query = String(text ?? '').trim().toLowerCase();
+    const matches = await this.searchPeople(text);
+    const exact = matches.filter((u) => u.displayName.toLowerCase() === query);
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) return null;
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  async searchPeople(text) {
+    const query = String(text ?? '').trim().toLowerCase();
+    if (!query) return [];
+    return this.peopleDirectory.filter((u) =>
+      u.displayName.toLowerCase().includes(query),
+    );
   }
 
   async personName(accountId) {
-    return accountId;
+    return this.peopleDirectory.find((u) => u.accountId === accountId)?.displayName ?? accountId;
+  }
+
+  async getMyPermissions() {
+    return this.permissions;
+  }
+
+  async getPriorities() {
+    return this.priorities;
+  }
+
+  async getProject(projectKey) {
+    return { id: '10000', key: projectKey, name: projectKey, issueTypes: this.projectIssueTypes };
   }
 }
 
 // Fake TwgClient with the same method surface as the real one.
-// Data is keyed by accountId / issue ARI / team ARI.
+// Data is keyed by accountId / issue ARI. Results carry the same
+// { items, notes, readable } shape as src/lib/twg.js, with humanised
+// notes (no account ids, no raw error text).
 export class FakeTwg {
   constructor({ assignedWork = {}, commenters = {}, teams = {}, fail = {} } = {}) {
     this.assignedWork = assignedWork;
     this.commenters = commenters;
     this.teams = teams;
     this.fail = fail; // { assignedWork: Set, commenters: Set, teams: Set }
-    this.calls = { getAssignedWork: 0, getCommenters: 0, getUserTeams: 0, getTeamMembers: 0 };
+    this.calls = { getAssignedWork: 0, getCommenters: 0, getUserTeams: 0 };
   }
 
   async getAssignedWork(accountId) {
     this.calls.getAssignedWork += 1;
     if (this.fail.assignedWork?.has(accountId)) {
-      return { items: [], notes: [`Assigned work for ${accountId} could not be read: boom`] };
+      return {
+        items: [],
+        readable: false,
+        notes: ['Assigned work could not be read from the Teamwork Graph.'],
+      };
     }
-    return { items: this.assignedWork[accountId] ?? [], notes: [] };
+    return { items: this.assignedWork[accountId] ?? [], notes: [], readable: true };
   }
 
   async getCommenters(issueAri) {
     this.calls.getCommenters += 1;
     if (this.fail.commenters?.has(issueAri)) {
-      return { items: [], notes: ['Comment history could not be read: boom'] };
+      return {
+        items: [],
+        readable: false,
+        notes: ['Comment history could not be read from the Teamwork Graph.'],
+      };
     }
-    return { items: this.commenters[issueAri] ?? [], notes: [] };
+    return { items: this.commenters[issueAri] ?? [], notes: [], readable: true };
   }
 
   async getUserTeams(accountId) {
     this.calls.getUserTeams += 1;
     if (this.fail.teams?.has(accountId)) {
-      return { items: [], notes: [`Teams for ${accountId} could not be read: boom`] };
+      return {
+        items: [],
+        readable: false,
+        notes: ['Team membership could not be read from the Teamwork Graph.'],
+      };
     }
-    return { items: this.teams[accountId] ?? [], notes: [] };
-  }
-
-  async getTeamMembers() {
-    this.calls.getTeamMembers += 1;
-    return { items: [], notes: [] };
+    return { items: this.teams[accountId] ?? [], notes: [], readable: true };
   }
 }
 

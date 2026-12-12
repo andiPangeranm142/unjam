@@ -135,14 +135,13 @@ export async function loadDemoData(jira, { now = new Date(), fallbackAccountId =
   const createdLinks = [];
 
   // Guard: never seed into a project that already has open issues.
-  let projectExists = false;
+  let project = null;
   try {
-    await jira.getProject(DEMO_PROJECT.key);
-    projectExists = true;
+    project = await jira.getProject(DEMO_PROJECT.key);
   } catch (err) {
     if (!isNotFound(err)) throw err;
   }
-  if (projectExists) {
+  if (project) {
     const { issues } = await jira.searchProjectOpenIssues(DEMO_PROJECT.key, { maxResults: 1 });
     if (issues.length > 0) {
       return {
@@ -197,6 +196,60 @@ export async function loadDemoData(jira, { now = new Date(), fallbackAccountId =
     }
   }
 
+  // Preflight: the scenario uses Task, Bug, and Story types and the
+  // Highest/High/Medium priorities. A project or site missing one of
+  // those would fail mid-load and leave a half-created scenario, so
+  // check first and substitute honestly: a missing type falls back to
+  // Task (or the first available type), a missing priority is omitted.
+  // When the lists cannot be read, proceed with the spec as written:
+  // the partial-failure reporting below still protects the user.
+  const availableTypes = Array.isArray(project?.issueTypes) ? project.issueTypes : [];
+  let availablePriorities = null;
+  try {
+    availablePriorities = await jira.getPriorities();
+  } catch (err) {
+    throwIfNeedsAuth(err);
+    availablePriorities = null;
+  }
+  const typeFor = (spec) => {
+    if (availableTypes.length === 0 || availableTypes.includes(spec.issueType)) {
+      return spec.issueType;
+    }
+    const fallback = availableTypes.includes('Task') ? 'Task' : availableTypes[0];
+    const note =
+      `This project has no "${spec.issueType}" issue type, so demo issues of that ` +
+      `type were created as "${fallback}" instead.`;
+    if (!notes.includes(note)) notes.push(note);
+    return fallback;
+  };
+  const priorityFor = (spec) => {
+    if (!spec.priority) return null;
+    if (!availablePriorities || availablePriorities.includes(spec.priority)) {
+      return spec.priority;
+    }
+    const note =
+      `This site has no "${spec.priority}" priority, so demo issues were ` +
+      'created without that priority.';
+    if (!notes.includes(note)) notes.push(note);
+    return null;
+  };
+
+  // Partial failure: some issues may already exist when a later step
+  // fails. The thrown error carries the created keys and cleanup
+  // guidance, so the user is never left with a silent half-scenario
+  // (and the board refresh in the UI shows exactly what was created).
+  const partialFailure = (message) => {
+    const err = new Error(
+      createdIssues.length > 0
+        ? `${message} Demo issues already created: ${createdIssues.join(', ')}. ` +
+            `Delete them (or the ${DEMO_PROJECT.key} project) and load the demo data again.`
+        : message,
+    );
+    err.createdIssues = [...createdIssues];
+    err.createdLinks = [...createdLinks];
+    return err;
+  };
+
   // Create the issues first, in scenario order, and remember the live key
   // Jira assigned to each scenario id. Nothing below may use a spec key
   // directly: on a fresh empty project Jira assigns ORB-1..ORB-5, and any
@@ -208,18 +261,18 @@ export async function loadDemoData(jira, { now = new Date(), fallbackAccountId =
       created = await jira.createIssue({
         projectKey: DEMO_PROJECT.key,
         summary: spec.summary,
-        issueType: spec.issueType,
-        priority: spec.priority,
+        issueType: typeFor(spec),
+        priority: priorityFor(spec),
         assigneeAccountId: spec.assigneeName ? (assigneeIds.get(spec.assigneeName) ?? null) : null,
         labels: spec.labels,
         duedate: dueDateIso(now, spec.dueOffsetDays),
       });
     } catch (err) {
       throwIfNeedsAuth(err);
-      throw new Error(`Could not create the demo issue "${spec.summary}": ${err.message}`);
+      throw partialFailure(`Could not create the demo issue "${spec.summary}": ${err.message}`);
     }
     if (!created?.key) {
-      throw new Error(
+      throw partialFailure(
         `Jira did not return a key for the created demo issue "${spec.summary}", ` +
           'so the demo links could not be created.',
       );
@@ -246,7 +299,7 @@ export async function loadDemoData(jira, { now = new Date(), fallbackAccountId =
       await jira.createIssueLink({ waitingKey, blockerKey });
     } catch (err) {
       throwIfNeedsAuth(err);
-      throw new Error(
+      throw partialFailure(
         `Could not link ${waitingKey} as blocked by ${blockerKey}: ${err.message}`,
       );
     }

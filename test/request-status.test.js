@@ -27,7 +27,23 @@ jest.unstable_mockModule('@forge/kvs', () => ({
 // index.js also imports the Forge clients; stub them so the test never
 // touches the real @forge/api.
 jest.unstable_mockModule('../src/lib/forge-clients.js', () => ({
-  asUserJira: () => ({}),
+  asUserJira: () => ({
+    // ORB-45, ORB-46, and the blocker ORB-31 are visible to the invoking
+    // user, with IDs and creation dates so tracking identity validation
+    // sees the same issues the seeded records were sent for; anything
+    // else answers 404 the way Jira does for unseen issues.
+    async getIssue(key) {
+      const visible = {
+        'ORB-45': { key, id: '10045', created: '2026-11-01T00:00:00.000Z' },
+        'ORB-46': { key, id: '10046', created: '2026-11-01T00:00:00.000Z' },
+        'ORB-31': { key, id: '10031', created: '2026-11-01T00:00:00.000Z' },
+      };
+      if (visible[key]) return visible[key];
+      const err = new Error('Issue does not exist or you do not have permission to see it.');
+      err.status = 404;
+      throw err;
+    },
+  }),
   asUserTwg: () => ({}),
 }));
 
@@ -81,10 +97,10 @@ describe('get-request-status action', () => {
   });
 
   test('a request that was never sent is reported honestly, not guessed', async () => {
-    const result = await getRequestStatus({ issueKey: 'ORB-99' });
+    const result = await getRequestStatus({ issueKey: 'ORB-46' });
 
     expect(result).toMatchObject({
-      issueKey: 'ORB-99',
+      issueKey: 'ORB-46',
       tracked: false,
       status: null,
       slaHours: null,
@@ -117,6 +133,37 @@ describe('get-request-status action', () => {
 
     expect(result.status).toBe('waiting');
     expect(result.issueKey).toBe('ORB-45');
+  });
+
+  test('an issue the user cannot see reveals no tracking data', async () => {
+    await trackRequest(kvs, {
+      issueKey: 'ORB-99',
+      blockerKey: 'ORB-31',
+      unblockerAccountId: 'u-priya',
+      unblockerName: 'Priya Nair',
+      requestedAt: '2026-11-14T09:00:00.000Z',
+    });
+
+    const result = await getRequestStatus({ issueKey: 'ORB-99' });
+
+    expect(result.error).toMatch(/may not have permission/);
+    expect(result.tracked).toBeUndefined();
+    expect(result.unblockerName).toBeUndefined();
+    expect(result.blockerKey).toBeUndefined();
+  });
+
+  test('a lowercase issue key is normalised before the tracking lookup', async () => {
+    await trackRequest(kvs, { ...REQUEST, requestedAt: '2026-11-14T09:00:00.000Z' });
+
+    const result = await getRequestStatus({ issueKey: 'orb-45' });
+
+    expect(result.tracked).toBe(true);
+    expect(result.issueKey).toBe('ORB-45');
+  });
+
+  test('an invalid issue key is rejected clearly', async () => {
+    const result = await getRequestStatus({ issueKey: 'not a key' });
+    expect(result.error).toMatch(/not a valid issue key/);
   });
 
   test('no issue at all returns a clear error instead of a guessed status', async () => {

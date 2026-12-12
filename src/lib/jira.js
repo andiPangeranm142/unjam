@@ -210,10 +210,10 @@ export class JiraClient {
     return issues;
   }
 
-  async searchProjectOpenIssues(projectKey, { maxResults = 100 } = {}) {
+  async searchProjectOpenIssues(projectKey, { maxResults = 100, maxPages = 2 } = {}) {
     const validKey = validateProjectKey(projectKey);
     const jql = `project = "${validKey}" AND statusCategory != Done ORDER BY updated DESC`;
-    return this.searchJql(jql, { fields: ISSUE_FIELDS, maxResults, maxPages: 2 });
+    return this.searchJql(jql, { fields: ISSUE_FIELDS, maxResults, maxPages });
   }
 
   async postComment(issueKey, adfBody) {
@@ -232,7 +232,37 @@ export class JiraClient {
       'GET',
       `/rest/api/3/project/${encodeURIComponent(validKey)}`,
     );
-    return { id: json?.id ? String(json.id) : null, key: json?.key ?? validKey, name: json?.name ?? validKey };
+    return {
+      id: json?.id ? String(json.id) : null,
+      key: json?.key ?? validKey,
+      name: json?.name ?? validKey,
+      // Non-subtask issue type names available in the project, for the
+      // demo loader preflight. Empty when the response carries none.
+      issueTypes: (json?.issueTypes ?? [])
+        .filter((type) => type && !type.subtask && type.name)
+        .map((type) => type.name),
+    };
+  }
+
+  // Priority names configured on the site (demo loader preflight).
+  async getPriorities() {
+    const json = await this.request('GET', '/rest/api/3/priority');
+    return (Array.isArray(json) ? json : []).map((p) => p?.name).filter(Boolean);
+  }
+
+  // The invoking user's admin permissions, for server-side authorisation
+  // of privileged resolver methods (src/lib/permissions.js). ADMINISTER
+  // is the site-admin permission; ADMINISTER_PROJECTS is checked against the
+  // given project when one is provided.
+  async getMyPermissions({ projectKey = null } = {}) {
+    const params = new URLSearchParams({ permissions: 'ADMINISTER,ADMINISTER_PROJECTS' });
+    if (projectKey) params.set('projectKey', validateProjectKey(projectKey));
+    const json = await this.request('GET', `/rest/api/3/mypermissions?${params.toString()}`);
+    const permissions = json?.permissions ?? {};
+    return {
+      siteAdmin: permissions.ADMINISTER?.havePermission === true,
+      projectAdmin: permissions.ADMINISTER_PROJECTS?.havePermission === true,
+    };
   }
 
   // POST /rest/api/3/issue. Assignee, priority, labels, and due date are
@@ -312,20 +342,43 @@ export class JiraClient {
     return { issueKey: validKey, status: statusName };
   }
 
+  // Active Atlassian users matching the search text, best matches first
+  // as Jira returns them. Callers that mention a person must not pick
+  // from this list silently when it is ambiguous (see findPerson).
+  async searchPeople(text) {
+    const query = String(text ?? '').trim();
+    if (!query) return [];
+    const json = await this.request(
+      'GET',
+      `/rest/api/3/user/search?query=${encodeURIComponent(query)}&maxResults=10`,
+    );
+    const users = Array.isArray(json) ? json : [];
+    return users
+      .filter((u) => u.accountType === 'atlassian' && u.active && u.accountId)
+      .map((u) => ({ accountId: u.accountId, displayName: u.displayName }));
+  }
+
+  // Resolve a name to exactly one person, or null. A unique exact
+  // display-name match wins; a single match of any kind is accepted;
+  // anything ambiguous returns null instead of silently mentioning a
+  // possibly wrong person. Callers that need the ambiguity detail use
+  // searchPeople.
   async findPerson(text) {
     const query = String(text ?? '').trim();
     if (!query) return null;
-    const json = await this.request(
-      'GET',
-      `/rest/api/3/user/search?query=${encodeURIComponent(query)}&maxResults=5`,
+    const matches = await this.searchPeople(query);
+    if (matches.length === 0) return null;
+    const exact = matches.filter(
+      (u) => String(u.displayName ?? '').trim().toLowerCase() === query.toLowerCase(),
     );
-    const users = Array.isArray(json) ? json : [];
-    const match = users.find((u) => u.accountType === 'atlassian' && u.active);
-    if (!match) return null;
-    return { accountId: match.accountId, displayName: match.displayName };
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) return null;
+    return matches.length === 1 ? matches[0] : null;
   }
 
-  // Never throws: falls back to the raw accountId when the lookup fails.
+  // Never throws for an ordinary lookup failure: falls back to the raw
+  // accountId. A Forge consent error still propagates, so the consent
+  // prompt is not swallowed (see src/lib/consent.js).
   async personName(accountId) {
     try {
       const json = await this.request(
@@ -333,7 +386,8 @@ export class JiraClient {
         `/rest/api/3/user?accountId=${encodeURIComponent(accountId)}`,
       );
       return json?.displayName ?? accountId;
-    } catch {
+    } catch (err) {
+      throwIfNeedsAuth(err);
       return accountId;
     }
   }

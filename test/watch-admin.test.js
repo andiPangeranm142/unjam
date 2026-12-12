@@ -147,3 +147,69 @@ describe('processRecord: anti-double-escalation guard', () => {
     expect((await getTracked(storage, 'ORB-42')).escalatedAt).toBeNull();
   });
 });
+
+describe('runWatch: ghost records', () => {
+  test('an ID-mismatched ghost is deleted silently: no escalation, no cleared comment', async () => {
+    const { waiting, blocker } = waitingAndBlocker();
+    const jira = new FakeJira([waiting, blocker]);
+    // Sent for a previous ORB-42 (different numeric ID) before the
+    // project was deleted and recreated. Long past SLA, so a watch that
+    // trusted the key alone would escalate on the new issue.
+    const storage = await trackedStorage({ issueId: '90042', blockerId: blocker.id });
+    const summary = await runWatch({ jira, storage, now: NOW, triggeredBy: 'manual' });
+
+    expect(summary).toEqual({ checked: 1, cleared: 1, escalated: 0, errors: 0 });
+    expect(jira.comments).toEqual([]);
+    expect(await getTracked(storage, 'ORB-42')).toBeNull();
+  });
+
+  test('a legacy record whose blocker no longer exists is deleted silently', async () => {
+    const { waiting } = waitingAndBlocker();
+    const jira = new FakeJira([waiting]); // ORB-31 is gone
+    const storage = await trackedStorage();
+    const summary = await runWatch({ jira, storage, now: NOW, triggeredBy: 'manual' });
+
+    expect(summary).toEqual({ checked: 1, cleared: 1, escalated: 0, errors: 0 });
+    expect(jira.comments).toEqual([]);
+    expect(await getTracked(storage, 'ORB-42')).toBeNull();
+  });
+
+  test('a legacy record for an issue created after the request is deleted silently', async () => {
+    const { waiting, blocker } = waitingAndBlocker();
+    waiting.created = '2026-11-13T00:00:00.000Z'; // after requestedAt 2026-11-11
+    const jira = new FakeJira([waiting, blocker]);
+    const storage = await trackedStorage();
+    const summary = await runWatch({ jira, storage, now: NOW, triggeredBy: 'manual' });
+
+    expect(summary).toEqual({ checked: 1, cleared: 1, escalated: 0, errors: 0 });
+    expect(jira.comments).toEqual([]);
+    expect(await getTracked(storage, 'ORB-42')).toBeNull();
+  });
+
+  test('a matching ID record still escalates normally', async () => {
+    const { waiting, blocker } = waitingAndBlocker();
+    const jira = new FakeJira([waiting, blocker]);
+    const storage = await trackedStorage({ issueId: waiting.id, blockerId: blocker.id });
+    const summary = await runWatch({ jira, storage, now: NOW, triggeredBy: 'manual' });
+
+    expect(summary).toEqual({ checked: 1, cleared: 0, escalated: 1, errors: 0 });
+    expect(jira.comments).toHaveLength(1);
+    expect(jira.comments[0].issueKey).toBe('ORB-31');
+    expect((await getTracked(storage, 'ORB-42')).status).toBe('escalated');
+  });
+
+  test('a matching ID record still clears with a comment when the blocker is done', async () => {
+    const { waiting, blocker } = waitingAndBlocker({
+      blockerStatus: 'Done',
+      blockerCategory: 'done',
+    });
+    const jira = new FakeJira([waiting, blocker]);
+    const storage = await trackedStorage({ issueId: waiting.id, blockerId: blocker.id });
+    const summary = await runWatch({ jira, storage, now: NOW, triggeredBy: 'manual' });
+
+    expect(summary).toEqual({ checked: 1, cleared: 1, escalated: 0, errors: 0 });
+    expect(jira.comments).toHaveLength(1);
+    expect(jira.comments[0].issueKey).toBe('ORB-42');
+    expect(await getTracked(storage, 'ORB-42')).toBeNull();
+  });
+});

@@ -97,6 +97,14 @@ class FakeSeederJira {
     return { issues: [] };
   }
 
+  async getMyPermissions() {
+    return { siteAdmin: true, projectAdmin: true };
+  }
+
+  async getPriorities() {
+    return ['Highest', 'High', 'Medium', 'Low', 'Lowest'];
+  }
+
   async findPerson() {
     if (this.failAt === 'findPerson') throw this.failError;
     return null;

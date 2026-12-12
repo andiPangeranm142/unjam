@@ -50,17 +50,24 @@ function setup({ twgOptions = {}, resolvedSimilar = [], failResolved = false } =
       ],
     },
     assignedWork: {
-      'u-priya': [{ key: 'ORB-99', summary: 'One thing', status: 'In Progress', webUrl: null }],
+      'u-priya': [{ key: 'ORB-99', status: 'In Progress' }],
       'u-daniel': Array.from({ length: 7 }, (_, i) => ({
-        key: `ORB-9${i}`, summary: `Busy ${i}`, status: 'In Progress', webUrl: null,
+        key: `ORB-9${i}`, status: 'In Progress',
       })),
+      'u-sofia': [{ key: 'ORB-98', status: 'Done' }],
+      'u-maya': [
+        { key: 'ORB-97', status: 'In Progress' },
+        { key: 'ORB-96', status: 'In Progress' },
+      ],
+      'u-expert': [{ key: 'ORB-95', status: 'In Progress' }],
     },
     teams: {
-      'u-maya': [{ id: 'team-mobile', displayName: 'Mobile' }],
-      'u-jonas': [{ id: 'team-backend', displayName: 'Backend' }],
-      'u-priya': [{ id: 'team-mobile', displayName: 'Mobile' }],
-      'u-sofia': [{ id: 'team-legal', displayName: 'Legal' }],
-      'u-daniel': [{ id: 'team-legal', displayName: 'Legal' }],
+      'u-maya': [{ id: 'team-mobile' }],
+      'u-jonas': [{ id: 'team-backend' }],
+      'u-priya': [{ id: 'team-mobile' }],
+      'u-sofia': [{ id: 'team-legal' }],
+      'u-daniel': [{ id: 'team-legal' }],
+      'u-expert': [{ id: 'team-design' }],
     },
     ...twgOptions,
   });
@@ -173,8 +180,10 @@ describe('buildCandidates', () => {
     expect(byId(candidates, 'u-priya').signals.availability).toEqual({
       value: 50,
       source: 'Workload could not be read',
+      unreadable: true,
     });
-    expect(notes.some((n) => n.includes('u-priya') && n.includes('could not be read'))).toBe(true);
+    expect(notes.some((n) => n.includes('Workload could not be read'))).toBe(true);
+    expect(notes.some((n) => n.includes('u-priya'))).toBe(false);
     // Other candidates are unaffected.
     expect(byId(candidates, 'u-daniel').signals.availability.value).toBe(40);
   });
@@ -186,7 +195,7 @@ describe('buildCandidates', () => {
       { issue: waiting, chain, cloudId: null },
       { now: NOW },
     );
-    expect(notes).toContain('comment history could not be read: site id unavailable');
+    expect(notes).toContain('Comment history could not be read because the site id is unavailable.');
     // The expert only exists via comments, so they disappear without TWG comments.
     expect(byId(candidates, 'u-expert')).toBeUndefined();
     // Blocker owners are still found from Jira alone.
@@ -218,7 +227,7 @@ describe('buildCandidates', () => {
     expect(byId(candidates, 'u-sofia')).toBeUndefined();
   });
 
-  test('caps at maxCandidates in discovery order and notes the truncation', async () => {
+  test('returns every candidate; the cap is applied after scoring in plan.js', async () => {
     const { jira, twg, waiting, chain } = setup({
       resolvedSimilar: Array.from({ length: 8 }, (_, i) => makeIssue({
         key: `ORB-2${i}`,
@@ -227,16 +236,48 @@ describe('buildCandidates', () => {
         statusCategory: 'done',
       })),
     });
-    const { candidates, notes } = await buildCandidates(
+    const { candidates } = await buildCandidates(
       { jira, twg },
       { issue: waiting, chain, cloudId: CLOUD_ID },
-      { now: NOW, maxCandidates: 6 },
+      { now: NOW },
     );
-    expect(candidates).toHaveLength(6);
-    // Blocker owners come first (discovery order), extras are cut.
-    expect(candidates.map((c) => c.accountId)).toEqual(
-      ['u-priya', 'u-sofia', 'u-daniel', 'u-maya', 'u-expert', 'u-extra-0'],
+    // 5 known people + 8 experts: nobody is cut by discovery order here.
+    expect(candidates).toHaveLength(13);
+  });
+
+  test('empty workload rows are unreadable, never a measured zero', async () => {
+    const { jira, twg, waiting, chain } = setup({
+      twgOptions: { assignedWork: {} },
+    });
+    const { candidates, notes, unreadableSignals } = await buildCandidates(
+      { jira, twg },
+      { issue: waiting, chain, cloudId: CLOUD_ID },
+      { now: NOW },
     );
-    expect(notes.some((n) => n.includes('Showing 6 of 13 candidates'))).toBe(true);
+    const priya = byId(candidates, 'u-priya');
+    expect(priya.signals.availability).toEqual({
+      value: 50,
+      source: 'Workload could not be read',
+      unreadable: true,
+    });
+    // The measured-zero claim must not appear from empty rows.
+    expect(priya.reasons).not.toContain('No open items right now');
+    expect(unreadableSignals).toContain('workload');
+    expect(notes.some((n) => n.includes('neutral estimate'))).toBe(true);
+  });
+
+  test('rows that are all Done are a measured zero open items', async () => {
+    const { jira, twg, waiting, chain } = setup();
+    const { candidates } = await buildCandidates(
+      { jira, twg },
+      { issue: waiting, chain, cloudId: CLOUD_ID },
+      { now: NOW },
+    );
+    // Sofia has one Done item in the fixture: readable rows, zero open.
+    expect(byId(candidates, 'u-sofia').signals.availability).toEqual({
+      value: 100,
+      source: '0 open items assigned',
+    });
+    expect(byId(candidates, 'u-sofia').reasons).toContain('No open items right now');
   });
 });

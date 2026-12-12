@@ -31,8 +31,10 @@ describe('traceBlockers', () => {
       makeIssue({ key: 'ORB-42', issueLinks: [blocksLink('ORB-45'), blocksLink('ORB-31')] }),
       makeIssue({ key: 'ORB-31', issueLinks: [blocksLink('ORB-42')] }),
     ]);
-    const { chain } = await traceBlockers(jira, 'ORB-45');
+    const { chain, cycle, notes } = await traceBlockers(jira, 'ORB-45');
     expect(chain.map((n) => n.key)).toEqual(['ORB-42', 'ORB-31']);
+    expect(cycle).toBe(true);
+    expect(notes.join(' ')).toMatch(/cycle/);
   });
 
   test('respects the depth cap', async () => {
@@ -43,8 +45,10 @@ describe('traceBlockers', () => {
       makeIssue({ key: 'ORB-42', issueLinks: [blocksLink('ORB-41')] }),
       makeIssue({ key: 'ORB-41', issueLinks: [] }),
     ]);
-    const { chain } = await traceBlockers(jira, 'ORB-45', { maxDepth: 2 });
+    const { chain, depthLimited, notes } = await traceBlockers(jira, 'ORB-45', { maxDepth: 2 });
     expect(chain.map((n) => [n.key, n.depth])).toEqual([['ORB-44', 1], ['ORB-43', 2]]);
+    expect(depthLimited).toBe(true);
+    expect(notes.join(' ')).toMatch(/depth limit/);
   });
 
   test('records Done blockers but does not expand past them', async () => {
@@ -141,5 +145,32 @@ describe('traceBlockers', () => {
   test('a missing starting issue throws', async () => {
     const jira = new FakeJira([]);
     await expect(traceBlockers(jira, 'ORB-45')).rejects.toThrow('Issue not found');
+  });
+
+  test('a shared blocker reached by two paths is a diamond, not a cycle', async () => {
+    const jira = new FakeJira([
+      makeIssue({ key: 'ORB-45', issueLinks: [blocksLink('ORB-42'), blocksLink('ORB-43')] }),
+      makeIssue({ key: 'ORB-42', issueLinks: [blocksLink('ORB-31')] }),
+      makeIssue({ key: 'ORB-43', issueLinks: [blocksLink('ORB-31')] }),
+      makeIssue({ key: 'ORB-31', issueLinks: [] }),
+    ]);
+    const { chain, cycle, notes } = await traceBlockers(jira, 'ORB-45');
+    expect(chain.map((n) => n.key)).toEqual(['ORB-42', 'ORB-43', 'ORB-31']);
+    expect(cycle).toBe(false);
+    expect(notes).toEqual([]);
+  });
+
+  test('unreadable blockers are reported by key for the partial state', async () => {
+    const jira = new FakeJira([
+      makeIssue({ key: 'ORB-45', issueLinks: [blocksLink('ORB-42'), blocksLink('ORB-99')] }),
+      makeIssue({ key: 'ORB-42', issueLinks: [] }),
+    ]);
+    jira.failGet.add('ORB-99');
+    const { chain, unreadable, notes } = await traceBlockers(jira, 'ORB-45');
+    expect(chain.map((n) => n.key)).toEqual(['ORB-42']);
+    expect(unreadable).toEqual(['ORB-99']);
+    expect(notes.join(' ')).toMatch(/ORB-99 could not be read/);
+    // Raw error text never reaches the user.
+    expect(notes.join(' ')).not.toMatch(/permission to see it/);
   });
 });

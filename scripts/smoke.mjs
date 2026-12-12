@@ -297,7 +297,9 @@ async function main() {
   );
   const record = await trackRequest(kvs, {
     issueKey: plan.issue.key,
+    issueId: plan.issue.id,
     blockerKey: nearest.key,
+    blockerId: nearest.id,
     unblockerAccountId: top.accountId,
     unblockerName: top.displayName,
     requestedAt: SEND_AT.toISOString(),
@@ -332,11 +334,17 @@ async function main() {
       before.unblockerName === 'Priya Nair',
     JSON.stringify(before),
   );
-  const neverSent = await getRequestStatus({ issueKey: 'ORB-99' });
+  const neverSent = await getRequestStatus({ issueKey: 'ORB-45' });
   check(
-    '6. getRequestStatus is honest about an issue with no request',
+    '6. getRequestStatus is honest about a visible issue with no request',
     neverSent.tracked === false && neverSent.status === null,
     JSON.stringify(neverSent),
+  );
+  const unseen = await getRequestStatus({ issueKey: 'ORB-99' });
+  check(
+    '6. getRequestStatus reveals nothing about an issue the user cannot see',
+    Boolean(unseen.error) && unseen.tracked === undefined,
+    JSON.stringify(unseen),
   );
 
   // Step 5: watch run past the SLA, then a second run.

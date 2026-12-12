@@ -1,5 +1,5 @@
 // Small date/number formatters shared by the Unjam frontends.
-// Pure functions, no I/O — kept identical in spirit to the UI Kit panel's
+// Pure functions, no I/O, kept identical in spirit to the UI Kit panel's
 // helpers so behaviour does not change with the rebuild.
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -27,7 +27,7 @@ export function ageText(isoDate) {
 
 // "Today" / "1 day" / "12 days" for a whole-day count (project board).
 export function ageTextFromDays(days) {
-  if (typeof days !== 'number' || days < 0) return '—';
+  if (typeof days !== 'number' || days < 0) return '-';
   if (days === 0) return 'Today';
   if (days === 1) return '1 day';
   return `${days} days`;

@@ -1,4 +1,4 @@
-# Judge Setup — Unjam
+# Judge Setup: Unjam
 
 ## 3-minute quick path
 
@@ -24,15 +24,18 @@ Codegeist dev site works and includes Rovo.
    payments bug and an unassigned legal approval. The button only works on an
    empty board and never overwrites existing data.
 4. **See the board and the answer (about 1 minute).** The project page ranks
-   the blocked issues by block cost and names the top unblocker for each. Open
+   the blocked pairs by block cost and names who to ask first for each. Open
    **ORB-2** and click **Unjam** above the Activity section: the panel shows
    the blocker chain, the ranked person who can open it with a score and the
    reasons behind every point, and a ready-to-send request draft.
 5. **Send one request (about 30 seconds).** Click **Send request** in the
-   panel. A real comment mentioning the unblocker is posted on the blocking
-   issue, and tracking starts with a 48-hour follow-up SLA. Open the blocking
-   issue to see the comment. If nothing moves before the SLA expires, Unjam
-   posts a follow-up on its own; when the blocker resolves, tracking clears
+   panel: the exact draft appears first, and nothing is posted until you
+   click **Post request** to confirm it (the server enforces this with a
+   confirmation token bound to that draft). A real comment mentioning the
+   unblocker is posted on the blocking issue, and tracking starts with a
+   48-hour follow-up SLA. Open the blocking issue to see the comment. If
+   nothing moves before the SLA expires, the daily watch posts a follow-up
+   on its next run; when the blocker resolves, tracking clears
    and the waiting issue is told.
 
 That is the whole loop: who can unblock it, the ask drafted for you, sent in
@@ -48,7 +51,7 @@ account.
 ## What you need
 
 - A Jira Cloud site where you are a **site admin** (required to install apps).
-  A free 90-day Codegeist dev site works — it includes Rovo Enterprise.
+  A free 90-day Codegeist dev site works; it includes Rovo Enterprise.
 - The **installation link** from the Devpost submission.
 - About 2 minutes to set up the demo data: 30 seconds to create an empty
   project with key ORB, then one click to load the demo issues into it (or
@@ -75,7 +78,7 @@ account.
 
    The five `read:graph:*` scopes touch the Teamwork Graph and need **org admin
    approval**. If you are the org admin, approve them during install; if not,
-   ask your org admin to approve the app — the app still installs, but the
+   ask your org admin to approve the app. The app still installs, but the
    people signals (workload, familiarity, team fit) will report as unreadable
    until approval lands.
 4. Wait about **one minute** after install for the scopes to propagate before
@@ -144,7 +147,8 @@ Create a team-managed (or company-managed) project with key **ORB** and name
 Move ORB-2 and ORB-3 to **In Progress**. Leave the rest in To Do.
 
 > Tip: with a single-user site, assign ORB-2 to yourself and ORB-3 to
-> yourself as well — the ranking still works (you will be the top unblocker).
+> yourself as well: the ranking still works, and you will be the top
+> unblocker, marked "(you)" in the panel.
 > With two or more users, assign ORB-3 to someone else to see the cross-person
 > ranking. The unassigned ORB-5 is the interesting case either way.
 
@@ -161,7 +165,7 @@ On each waiting issue, click **Add link** (or the link icon), choose
 | ORB-4 | ORB-5 |
 
 That is the whole scenario: a release blocked by a crash, blocked by a payments
-bug — plus a second story blocked by the same payments bug and an unowned legal
+bug, plus a second story blocked by the same payments bug and an unowned legal
 approval.
 
 ## 3. Try the issue panel (3 minutes)
@@ -171,29 +175,35 @@ approval.
    assignee of ORB-3 as the top unblocker with a score and reasons ("Owns the
    blocking issue ORB-3", plus workload/expertise reasons if data is
    available), and shows a draft request.
-3. Click **Send request**.
-   **Expected:** a success message, a tracking banner ("Request sent … · SLA
-   48h"), and a real comment posted on **ORB-3** mentioning the unblocker.
-   Open ORB-3 to verify the comment.
+3. Click **Send request**, read the exact draft that appears, then click
+   **Post request** to confirm.
+   **Expected:** a success message, a tracking banner ("Request in progress"),
+   the send buttons disabled with an already-sent state, and a real comment
+   posted on **ORB-3** mentioning the unblocker. Open ORB-3 to verify the
+   comment.
 4. Open **ORB-3** and click **Unjam**.
-   **Expected:** the not-blocked empty state — "Nothing blocking this issue —
-   you're clear." (ORB-3 *is* a blocker; it is not *blocked*.)
+   **Expected:** the not-blocked empty state, "Nothing blocking this issue"
+   and "You're clear." (ORB-3 *is* a blocker; it is not *blocked*.)
 
 ## 4. Try the project page (2 minutes)
 
 1. Open the **ORB** project and click the **Unjam - Blocked Work** tab.
-2. **Expected:** three rows ranked by block cost:
-   - **ORB-2** (blocked by ORB-3) — the most expensive row, High cost.
-   - **ORB-1** (blocked by ORB-2 → ORB-3) — High cost.
-   - **ORB-4** (blocked by ORB-3 and ORB-5) — Medium cost.
-   
-   The header summarizes the count (3 blocked). ORB-3 is the blocker behind
-   the two most expensive rows.
+2. **Expected:** four rows ranked by block cost, one per blocked pair:
+   - **ORB-2** blocked by ORB-3, the most expensive row.
+   - **ORB-1** blocked by ORB-2.
+   - **ORB-4** blocked by ORB-3, and **ORB-4** again blocked by ORB-5 (an
+     issue with two open blockers gets one row per blocker).
+   - The **Ask first** column names the blocker assignee, or its reporter
+     when unassigned (ORB-5). The ranked list lives in the issue panel.
+
+   The header counts distinct blocked issues (3 blocked issues), while the
+   rows are blocked pairs. ORB-3 is the blocker behind the most expensive
+   rows.
 
 ## 5. Try the Rovo agent (3 minutes)
 
 Rovo requires a paid plan or a dev site. On a free-tier site this section is
-unavailable — the panel, project page, and daily watch still work.
+unavailable; the panel, project page, and daily watch still work.
 
 1. Open **Rovo chat** (top navigation), choose **Browse agents**, and pick
    **Unjam**.
@@ -203,7 +213,8 @@ unavailable — the panel, project page, and daily watch still work.
    **Expected:** ORB-3, with its cost drivers (age, waiting count).
 4. Ask: **"Draft an unblock request for ORB-2."**
    **Expected:** the agent shows the full draft and asks for confirmation. It
-   does **not** send it on its own.
+   does **not** send it on its own, and the server refuses any send that does
+   not carry the confirmation token for the draft you were shown.
 5. Reply **"Yes, send it."**
    **Expected:** the agent confirms the comment was posted on ORB-3 and that
    tracking has started.
@@ -225,7 +236,7 @@ unavailable — the panel, project page, and daily watch still work.
 
 1. In Jira, go to **Settings → Apps → Manage apps**, open **Unjam**, and click
    **Configure** (or Jira Settings → Apps → Unjam settings).
-2. **Expected:** a settings page with three controls — the follow-up SLA
+2. **Expected:** a settings page with three controls: the follow-up SLA
    (default 48 hours), an automatic follow-up on/off switch, and the cost
    threshold that counts a blocker as "critical" on the board (default 75).
 3. Change the SLA to 24 hours and save. **Expected:** a "Settings saved"
@@ -252,7 +263,7 @@ of this right now, without waiting for the scheduled run.
    run" line.
 3. Click **Run watch now**.
    **Expected:** a run summary ("checked 1, cleared 0, escalated 0, errors
-   0") and an updated "Last watch run" line. Nothing is escalated yet,
+   0") and a refreshed "Last watch run" line. Nothing is escalated yet,
    because the request is still within its 48-hour SLA. The run proves the
    watch itself works, using the same check as the daily run.
 
@@ -278,13 +289,13 @@ manual run exists so you never have to wait a day to confirm it works.
 | --- | --- |
 | The Unjam button does not appear on an issue | You need permission to edit the issue to see the panel button. Check that you are logged in as a user with edit permission on that issue, and that the app is installed on this site. |
 | The panel shows "could not be read" notes for workload / teams / comments | The Teamwork Graph scopes are not approved yet, or are still propagating (about 1 minute after install/approval). Scores fall back gracefully: availability becomes a neutral estimate and team fit scores zero. Approve the `read:graph:*` scopes as org admin, wait a minute, and reload. |
-| The project page is empty | No open issue in the project has an open blocker. Double-check the four links in step 2c — the link type must be **is blocked by** on the waiting issue, not "blocks". |
+| The project page is empty | No open issue in the project has an open blocker. Double-check the four links in step 2c: the link type must be **is blocked by** on the waiting issue, not "blocks". |
 | The Rovo agent is not listed | Rovo requires a paid plan or a dev site. On a free-tier site the agent, skill, and MCP tools are unavailable. Also confirm the app is installed on the site you are chatting from. |
 | The agent says it cannot find an issue | Ask with an exact key ("Who can unblock ORB-2?") or open the issue in Jira first so the agent has context. The agent never guesses keys. |
 | A send fails | Check that you have permission to comment on the blocking issue. The panel and the agent both report the error instead of claiming success. |
-| Scores look different from DEMO_DATA.md | Scores use live data: issue ages on a fresh site start at 0, so the age driver is lower than in the script's day-6/day-12 scenario. The ranking and the top unblocker are what to compare — they are stable. |
+| Scores look different from DEMO_DATA.md | Scores use live data: issue ages on a fresh site start at 0, so the age driver is lower than in the script's day-6/day-12 scenario. The ranking and the top unblocker are what to compare; they are stable. |
 
-## Quick reference — what to click
+## Quick reference: what to click
 
 | Feature | Where |
 | --- | --- |

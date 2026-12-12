@@ -5,10 +5,30 @@
 //   - commenters on the blockers and the waiting issue, last 90 days (familiarity)
 //   - assignees of similar resolved issues (expertise)
 // Workload (availability) and team membership are then looked up in
-// parallel per candidate via the Teamwork Graph. Scoring happens in
-// plan.js — this module only gathers raw signals, in discovery order
-// (blocker owners first), capped at maxCandidates.
+// parallel per candidate via the Teamwork Graph. Scoring and the
+// candidate cap happen in plan.js, after scoring, so a strong candidate
+// discovered late is never cut by discovery order. This module returns
+// every candidate it found.
+//
+// Honesty rules for graph signals:
+//   - Missing graph scopes silently drop rows, so an empty workload or
+//     team result cannot be distinguished from "not allowed to see it".
+//     Empty rows are therefore treated as UNREADABLE, never as a
+//     measured zero: availability falls back to the neutral estimate,
+//     team fit scores zero, and both factors are marked `unreadable`
+//     so surfaces can label them instead of showing measured-looking
+//     numbers. A workload result with rows that are all Done IS a
+//     measured zero open items.
+//   - A hard graph failure (readable: false from twg.js) is unreadable
+//     the same way. Comment history is the exception for empty rows:
+//     nobody commenting recently is a normal measured state, so only a
+//     hard failure (or a missing site id) marks familiarity unreadable.
+//   - Notes are plain language, one summary note per unreadable signal
+//     type. They never contain account ids or raw API error text.
+//   - A Forge consent error is never converted into a note: it is
+//     re-thrown so the surface can show the consent prompt.
 
+import { throwIfNeedsAuth } from './consent.js';
 import { daysBetween } from './scoring.js';
 import { isOpenStatus, workItemAri } from './twg.js';
 
@@ -50,12 +70,16 @@ function plural(n, singular, pluralForm = `${singular}s`) {
 export async function buildCandidates(
   { jira, twg },
   { issue, chain, cloudId },
-  { maxCandidates = 6, now = new Date() } = {},
+  { now = new Date() } = {},
 ) {
   const notes = [];
   const addNote = (note) => {
     if (!notes.includes(note)) notes.push(note);
   };
+  // Signal types that could not be read for at least one candidate,
+  // named for the partial-data banner: 'workload', 'team membership',
+  // 'comment history'.
+  const unreadableSignals = new Set();
   const people = new Map();
 
   const ensurePerson = (person) => {
@@ -73,7 +97,7 @@ export async function buildCandidates(
         commentLastAt: null,
         commentKeys: [],
         resolved: [],
-        workload: null, // { openCount } | 'unreadable' | null (not looked up)
+        workload: null, // { openCount } measured | 'unreadable' | null (not looked up)
         teamIds: new Set(),
         teamsUnreadable: false,
       };
@@ -108,6 +132,7 @@ export async function buildCandidates(
   }
 
   // 2. Familiarity: commenters on the waiting issue + open blockers (90 days).
+  let commentsUnreadable = false;
   if (twg) {
     const commentTargets = [issue, ...openBlockers];
     const checked = commentTargets.slice(0, MAX_COMMENTER_ISSUES);
@@ -117,7 +142,9 @@ export async function buildCandidates(
       );
     }
     if (!cloudId) {
-      addNote('comment history could not be read: site id unavailable');
+      commentsUnreadable = true;
+      unreadableSignals.add('comment history');
+      addNote('Comment history could not be read because the site id is unavailable.');
     } else {
       const results = await Promise.all(
         checked.map(async (target) => {
@@ -126,8 +153,9 @@ export async function buildCandidates(
               target,
               result: {
                 items: [],
+                readable: false,
                 notes: [
-                  `comment history could not be read for ${target?.key ?? 'unknown issue'}: missing numeric id`,
+                  `Comment history could not be read for ${target?.key ?? 'an issue'} because its id is unavailable.`,
                 ],
               },
             };
@@ -138,6 +166,10 @@ export async function buildCandidates(
       );
       for (const { target, result } of results) {
         for (const note of result.notes ?? []) addNote(note);
+        if (result.readable === false) {
+          commentsUnreadable = true;
+          unreadableSignals.add('comment history');
+        }
         for (const commenter of result.items ?? []) {
           const entry = ensurePerson({
             accountId: commenter.accountId,
@@ -153,10 +185,15 @@ export async function buildCandidates(
       }
     }
   } else {
+    commentsUnreadable = true;
+    unreadableSignals.add('comment history');
+    unreadableSignals.add('workload');
+    unreadableSignals.add('team membership');
     addNote('Teamwork Graph is unavailable; comment history, workload and team signals were skipped.');
   }
 
   // 3. Expertise: assignees of similar resolved issues.
+  let expertiseUnreadable = false;
   try {
     const resolved = await jira.getResolvedSimilar(issue, { maxResults: 25 });
     for (const similar of resolved ?? []) {
@@ -165,74 +202,84 @@ export async function buildCandidates(
       entry.resolved.push(similar.resolved ?? similar.updated ?? null);
     }
   } catch (err) {
-    addNote(`Similar resolved issues could not be read: ${err?.message ?? 'unknown error'}`);
+    throwIfNeedsAuth(err);
+    expertiseUnreadable = true;
+    addNote('Similar resolved issues could not be read, so expertise may be understated.');
   }
 
   // 4. Team context of the waiting issue (fetched once) + per-candidate
   // workload and teams (in parallel).
   const waitingReporterTeamIds = new Set();
   const waitingAssigneeTeamIds = new Set();
+  let waitingTeamsUnreadable = false;
   if (twg) {
     const waitingLookups = [];
-    if (issue?.reporter?.accountId) {
+    const queueWaitingTeams = (person, role) => {
+      if (!person?.accountId) return;
       waitingLookups.push(
         twg
-          .getUserTeams(issue.reporter.accountId)
-          .then((result) => ({ role: 'reporter', result }))
-          .catch((err) => ({
-            role: 'reporter',
-            result: {
-              items: [],
-              notes: [`Teams for ${issue.reporter.accountId} could not be read: ${err?.message ?? 'unknown error'}`],
-            },
-          })),
+          .getUserTeams(person.accountId)
+          .then((result) => ({ role, result }))
+          .catch((err) => {
+            throwIfNeedsAuth(err);
+            return {
+              role,
+              result: {
+                items: [],
+                readable: false,
+                notes: ['Team membership could not be read from the Teamwork Graph.'],
+              },
+            };
+          }),
       );
-    }
-    if (issue?.assignee?.accountId) {
-      waitingLookups.push(
-        twg
-          .getUserTeams(issue.assignee.accountId)
-          .then((result) => ({ role: 'assignee', result }))
-          .catch((err) => ({
-            role: 'assignee',
-            result: {
-              items: [],
-              notes: [`Teams for ${issue.assignee.accountId} could not be read: ${err?.message ?? 'unknown error'}`],
-            },
-          })),
-      );
-    }
+    };
+    queueWaitingTeams(issue?.reporter, 'reporter');
+    queueWaitingTeams(issue?.assignee, 'assignee');
     for (const { role, result } of await Promise.all(waitingLookups)) {
       for (const note of result.notes ?? []) addNote(note);
+      const items = result.items ?? [];
+      if (result.readable === false || items.length === 0) waitingTeamsUnreadable = true;
       const target = role === 'reporter' ? waitingReporterTeamIds : waitingAssigneeTeamIds;
-      for (const team of result.items ?? []) target.add(team.id);
+      for (const team of items) target.add(team.id);
     }
 
     await Promise.all(
       [...people.values()].map(async (entry) => {
         const [work, teams] = await Promise.all([
-          twg.getAssignedWork(entry.accountId, { maxPages: 1 }).catch((err) => ({
-            items: [],
-            notes: [`Assigned work for ${entry.accountId} could not be read: ${err?.message ?? 'unknown error'}`],
-          })),
-          twg.getUserTeams(entry.accountId).catch((err) => ({
-            items: [],
-            notes: [`Teams for ${entry.accountId} could not be read: ${err?.message ?? 'unknown error'}`],
-          })),
+          twg.getAssignedWork(entry.accountId, { maxPages: 1 }).catch((err) => {
+            throwIfNeedsAuth(err);
+            return {
+              items: [],
+              readable: false,
+              notes: ['Assigned work could not be read from the Teamwork Graph.'],
+            };
+          }),
+          twg.getUserTeams(entry.accountId).catch((err) => {
+            throwIfNeedsAuth(err);
+            return {
+              items: [],
+              readable: false,
+              notes: ['Team membership could not be read from the Teamwork Graph.'],
+            };
+          }),
         ]);
         for (const note of work.notes ?? []) addNote(note);
         for (const note of teams.notes ?? []) addNote(note);
-        if ((work.notes ?? []).some((n) => n.includes('could not be read'))) {
+        const workItems = work.items ?? [];
+        if (work.readable === false || workItems.length === 0) {
+          // Empty rows are unreadable, not a measured zero workload:
+          // missing graph scopes silently drop rows.
           entry.workload = 'unreadable';
         } else {
           entry.workload = {
-            openCount: (work.items ?? []).filter((item) => isOpenStatus(item.status)).length,
+            openCount: workItems.filter((item) => isOpenStatus(item.status)).length,
           };
         }
-        if ((teams.notes ?? []).some((n) => n.includes('could not be read'))) {
+        const teamItems = teams.items ?? [];
+        if (teams.readable === false || teamItems.length === 0) {
           entry.teamsUnreadable = true;
         }
-        for (const team of teams.items ?? []) entry.teamIds.add(team.id);
+        for (const team of teamItems) entry.teamIds.add(team.id);
       }),
     );
   }
@@ -250,6 +297,8 @@ export async function buildCandidates(
   }
 
   const candidates = [];
+  let anyWorkloadUnreadable = false;
+  let anyTeamsUnreadable = false;
   for (const entry of people.values()) {
     let weightedCount = 0;
     for (const resolvedAt of entry.resolved) {
@@ -262,7 +311,8 @@ export async function buildCandidates(
     let availability;
     if (entry.workload === 'unreadable' || entry.workload === null) {
       // Neutral value for an unreadable workload signal (CONCEPT.md section 3).
-      availability = { value: 50, source: 'Workload could not be read' };
+      availability = { value: 50, source: 'Workload could not be read', unreadable: true };
+      anyWorkloadUnreadable = true;
     } else {
       availability = {
         value: availabilityFor(entry.workload.openCount),
@@ -271,7 +321,7 @@ export async function buildCandidates(
     }
 
     // A candidate trivially "shares a team" with themselves, which must not
-    // count as team proximity — the reporter/assignee of the waiting issue
+    // count as team proximity: the reporter/assignee of the waiting issue
     // and the blocker assignees are excluded from their own match.
     const waitingReporterId = issue?.reporter?.accountId ?? null;
     const waitingAssigneeId = issue?.assignee?.accountId ?? null;
@@ -292,11 +342,13 @@ export async function buildCandidates(
       team = { value: 100, source: 'Same team as the assignee of the waiting issue' };
     } else if (sharesWithBlockerAssignee) {
       team = { value: 60, source: 'Same team as the assignee of the blocking issue' };
+    } else if (entry.teamsUnreadable || waitingTeamsUnreadable) {
+      // No match was found, but one side of the comparison could not be
+      // read, so the zero is not a measurement.
+      team = { value: 0, source: 'Team info could not be read', unreadable: true };
+      anyTeamsUnreadable = true;
     } else {
-      team = {
-        value: 0,
-        source: entry.teamsUnreadable ? 'Team info could not be read' : 'No shared team found',
-      };
+      team = { value: 0, source: 'No shared team found' };
     }
 
     const reasons = [];
@@ -351,7 +403,10 @@ export async function buildCandidates(
           source:
             entry.resolved.length > 0
               ? `Resolved ${entry.resolved.length} similar ${plural(entry.resolved.length, 'issue')}`
-              : 'No similar resolved issues found',
+              : expertiseUnreadable
+                ? 'Similar resolved issues could not be read'
+                : 'No similar resolved issues found',
+          ...(expertiseUnreadable && entry.resolved.length === 0 ? { unreadable: true } : {}),
         },
         availability,
         familiarity: {
@@ -359,7 +414,10 @@ export async function buildCandidates(
           source:
             entry.commentCount > 0
               ? `Commented ${entry.commentCount} ${plural(entry.commentCount, 'time')} on ${entry.commentKeys.join(', ') || 'related issues'} in the last 90 days`
-              : 'No recent comments on related issues',
+              : commentsUnreadable
+                ? 'Comment history could not be read'
+                : 'No recent comments on related issues',
+          ...(commentsUnreadable && entry.commentCount === 0 ? { unreadable: true } : {}),
         },
         team,
       },
@@ -367,10 +425,16 @@ export async function buildCandidates(
     });
   }
 
-  const total = candidates.length;
-  const capped = candidates.slice(0, maxCandidates);
-  if (total > maxCandidates) {
-    addNote(`Showing ${capped.length} of ${total} candidates (limit ${maxCandidates})`);
+  // Summary notes, unless the whole graph was unavailable (that note
+  // already covers every signal).
+  if (twg && anyWorkloadUnreadable) {
+    unreadableSignals.add('workload');
+    addNote('Workload could not be read for some candidates, so availability uses a neutral estimate.');
   }
-  return { candidates: capped, notes };
+  if (twg && anyTeamsUnreadable) {
+    unreadableSignals.add('team membership');
+    addNote('Team membership could not be read for some candidates, so team fit may be understated.');
+  }
+
+  return { candidates, notes, unreadableSignals: [...unreadableSignals] };
 }

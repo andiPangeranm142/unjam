@@ -1,4 +1,4 @@
-# Unjam — Unblock Assistant for Jira (Codegeist 2026)
+# Unjam: Unblock Assistant for Jira (Codegeist 2026)
 #
 # Manifest verified against the official Forge manifest reference:
 #   - rovo:agent  https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent/
@@ -17,7 +17,7 @@
 #
 # app.id registered 14 Nov 2026 via `forge register` (Developer Space Unjam).
 #
-# UI (from 14 Nov 2026 maximization): Forge Custom UI — one Vite + React
+# UI: Forge Custom UI, one Vite + React
 # project under static/unjam-ui with three entries (issue panel, project
 # page, admin settings page). The previous UI Kit frontend is preserved on
 # the `uikit-fallback` branch. The icon lives in assets/ (not static/) so
@@ -91,8 +91,8 @@ modules:
       actionVerb: GET
       description: >
         Who can unblock this Jira issue, and why are they the best person to
-        ask? Ranks the people who can open the blocker — its owner, recent
-        contributors, and experts on similar work — with an explainable score
+        ask? Ranks the people who can open the blocker (its owner, recent
+        contributors, and experts on similar work) with an explainable score
         for each candidate.
       inputs:
         issueKey:
@@ -107,7 +107,7 @@ modules:
       function: fn-get-block-cost
       actionVerb: GET
       description: >
-        How expensive is this blocker — or which blocker in this project costs
+        How expensive is this blocker, or which blocker in this project costs
         the team the most? Scores the cost of waiting from the blocker's age,
         how many issues are waiting on it, how close the deadline is, and the
         priority.
@@ -154,10 +154,10 @@ modules:
       function: fn-send-unblock-request
       actionVerb: CREATE
       description: >
-        Send the unblock request to the person who can unblock this issue.
-        Posts it as a comment on the blocking issue, mentions the unblocker,
-        and tracks it for follow-up within the configured SLA. Only call after
-        the user has seen the draft and confirmed.
+        Send the unblock request: posts it as a comment on the blocking
+        issue, mentions the unblocker, and tracks it for SLA follow-up.
+        Requires the draftToken from the draft action, so the user has seen
+        the exact draft and confirmed.
       inputs:
         issueKey:
           title: Issue key
@@ -176,7 +176,23 @@ modules:
           type: string
           required: false
           description: An extra note from the user to include in the posted comment, for
-            example extra context or a deadline.
+            example extra context or a deadline. Show it to the user as part of
+            the draft before sending.
+        draftToken:
+          title: Draft confirmation token
+          type: string
+          required: false
+          description: The token returned by the draft action for the exact draft the
+            user saw and confirmed. Required in practice; sending without it is
+            refused by the server. Tokens expire after 30 minutes and can be
+            used once.
+        resend:
+          title: Resend
+          type: boolean
+          required: false
+          description: Set true only when the user explicitly asks to send again even
+            though a request for this issue is already being tracked. A fresh
+            draft and draftToken are still required.
 
     - key: get-request-status
       name: Get request status
@@ -245,7 +261,7 @@ modules:
 
 resources:
   # One Vite project (static/unjam-ui) with three HTML entries, one per
-  # module. Rebuild with `npm run build:ui` before `forge deploy` — Forge
+  # module. Rebuild with `npm run build:ui` before `forge deploy`. Forge
   # serves the built output, not the sources.
   - key: unjam-ui
     path: static/unjam-ui/build

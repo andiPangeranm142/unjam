@@ -27,12 +27,26 @@ class FakeJiraError extends Error {
 // returned keys for transitions and links, never any assumed key.
 // keyStart lets a test prove this with differently numbered keys.
 class FakeJiraForDemo {
-  constructor({ projectExists = false, openIssues = [], people = {}, transitions = true, keyStart = 1 } = {}) {
+  constructor({
+    projectExists = false,
+    openIssues = [],
+    people = {},
+    transitions = true,
+    keyStart = 1,
+    issueTypes = null,
+    priorities = null,
+    failCreateAt = null,
+    failLinkAt = null,
+  } = {}) {
     this.projectExists = projectExists;
     this.openIssues = openIssues;
     this.people = people;
     this.transitionsAvailable = transitions;
     this.keyStart = keyStart;
+    this.issueTypes = issueTypes;
+    this.priorities = priorities;
+    this.failCreateAt = failCreateAt;
+    this.failLinkAt = failLinkAt;
     this.createdIssues = [];
     this.transitions = [];
     this.createdLinks = [];
@@ -40,7 +54,14 @@ class FakeJiraForDemo {
 
   async getProject() {
     if (!this.projectExists) throw new FakeJiraError(404, 'No project with the given key exists.');
-    return { id: '10000', key: 'ORB', name: 'Orbit Mobile' };
+    const project = { id: '10000', key: 'ORB', name: 'Orbit Mobile' };
+    if (this.issueTypes) project.issueTypes = this.issueTypes;
+    return project;
+  }
+
+  async getPriorities() {
+    if (!this.priorities) throw new FakeJiraError(500, 'priorities unavailable');
+    return this.priorities;
   }
 
   async findPerson(name) {
@@ -48,6 +69,9 @@ class FakeJiraForDemo {
   }
 
   async createIssue({ projectKey, summary, issueType, priority, assigneeAccountId, labels, duedate }) {
+    if (this.failCreateAt === this.createdIssues.length + 1) {
+      throw new FakeJiraError(400, 'Issue type is not valid for this project.');
+    }
     const key = `ORB-${this.keyStart + this.createdIssues.length}`;
     this.createdIssues.push({
       projectKey,
@@ -77,6 +101,9 @@ class FakeJiraForDemo {
     // the real client's body; the loader tests below assert the
     // direction of every link through these fields, so a reversed link
     // can no longer pass by only matching the pair and the count.
+    if (this.failLinkAt === this.createdLinks.length + 1) {
+      throw new FakeJiraError(400, 'Link type is not available.');
+    }
     this.createdLinks.push({
       waitingKey,
       blockerKey,
@@ -274,6 +301,78 @@ describe('loadDemoData: never overwrites existing data', () => {
     expect(result.issues).toHaveLength(5);
     expect(result.links).toHaveLength(4);
     expect(result.notes.some((n) => n.includes('ORB-2') && n.includes('In Progress'))).toBe(true);
+  });
+});
+
+describe('loadDemoData: preflight and partial failure', () => {
+  test('a missing issue type falls back with a note instead of failing mid-load', async () => {
+    const jira = new FakeJiraForDemo({
+      projectExists: true,
+      people: PEOPLE,
+      issueTypes: ['Task', 'Story'],
+      priorities: ['High', 'Medium'],
+    });
+    const result = await loadDemoData(jira, { now: NOW, fallbackAccountId: 'u-me' });
+    expect(result.created).toBe(true);
+    expect(jira.createdIssues).toHaveLength(5);
+    // The Bug spec (ORB-2, ORB-3) falls back to Task; Story and Task stay.
+    expect(jira.createdIssues.map((issue) => issue.issueType)).toEqual([
+      'Task',
+      'Task',
+      'Task',
+      'Story',
+      'Task',
+    ]);
+    expect(result.notes.join(' ')).toMatch(/no "Bug" issue type/);
+  });
+
+  test('a missing priority is omitted with a note', async () => {
+    const jira = new FakeJiraForDemo({
+      projectExists: true,
+      people: PEOPLE,
+      issueTypes: ['Task', 'Story', 'Bug'],
+      priorities: ['Medium'],
+    });
+    const result = await loadDemoData(jira, { now: NOW, fallbackAccountId: 'u-me' });
+    expect(result.created).toBe(true);
+    const highSpec = jira.createdIssues.filter((issue) => issue.summary.includes('Payments'));
+    expect(highSpec[0].priority ?? null).toBeNull();
+    expect(result.notes.join(' ')).toMatch(/no "High" priority/);
+  });
+
+  test('a failure partway reports the created keys with cleanup guidance', async () => {
+    const jira = new FakeJiraForDemo({
+      projectExists: true,
+      people: PEOPLE,
+      failCreateAt: 3,
+    });
+    let thrown = null;
+    try {
+      await loadDemoData(jira, { now: NOW, fallbackAccountId: 'u-me' });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).not.toBeNull();
+    expect(thrown.createdIssues).toEqual(['ORB-1', 'ORB-2']);
+    expect(thrown.message).toMatch(/already created: ORB-1, ORB-2/);
+    expect(thrown.message).toMatch(/Delete them \(or the ORB project\)/);
+  });
+
+  test('a link failure reports every created issue and the links made', async () => {
+    const jira = new FakeJiraForDemo({
+      projectExists: true,
+      people: PEOPLE,
+      failLinkAt: 2,
+    });
+    let thrown = null;
+    try {
+      await loadDemoData(jira, { now: NOW, fallbackAccountId: 'u-me' });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown.createdIssues).toHaveLength(5);
+    expect(thrown.createdLinks).toHaveLength(1);
+    expect(thrown.message).toMatch(/Delete them/);
   });
 });
 

@@ -16,7 +16,19 @@
 //     results as possibly incomplete (see notes).
 //
 // TwgClient methods NEVER throw for partial failure: they return
-// { items, notes }, with notes explaining every unreadable source.
+// { items, notes, readable }, with notes explaining every unreadable
+// source in plain language. Notes never contain account ids, team ids,
+// or raw GraphQL error text: they are shown to users, agents, and MCP
+// clients as-is. `readable` is false only when the call itself failed;
+// an empty-but-successful result is readable here, and callers decide
+// what empty rows mean for their signal (see candidates.js: empty
+// workload/team rows are treated as unreadable, because missing scopes
+// silently drop rows).
+//
+// One exception to "never throws": a Forge consent error
+// (NEEDS_AUTHENTICATION_ERR) is re-thrown untouched, so the surface
+// that supports a consent prompt can show it (see src/lib/consent.js).
+import { throwIfNeedsAuth } from './consent.js';
 
 export const OP_PREFIX = 'unjam_';
 
@@ -26,19 +38,13 @@ export const OP_PREFIX = 'unjam_';
 export const Q = {
   userTeams: `query OP($userId: ID!, $first: Int, $after: String) {
   atlassianUserInTeams(userId: $userId, first: $first, after: $after) {
-    edges { node { ... on AtlassianTeam { id displayName } } }
-    pageInfo { hasNextPage endCursor }
-  }
-}`,
-  teamMembers: `query OP($teamAri: ID!, $first: Int, $after: String) {
-  atlassianTeamMembers(teamAri: $teamAri, first: $first, after: $after) {
-    edges { node { ... on AtlassianUser { accountId name } } }
+    edges { node { ... on AtlassianTeam { id } } }
     pageInfo { hasNextPage endCursor }
   }
 }`,
   assignedWork: `query OP($userId: ID!, $first: Int, $after: String) {
   atlassianUserAssignedJiraWorkItems(userId: $userId, first: $first, after: $after) {
-    edges { node { ... on JiraWorkItem { key summary webUrl status { name } } } }
+    edges { node { ... on JiraWorkItem { key status { name } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`,
@@ -93,6 +99,9 @@ export async function twg(queryFn, opName, query, variables) {
     try {
       res = await queryFn(queryText, variables, opName);
     } catch (err) {
+      // A Forge consent error must reach the caller untouched, so the
+      // surface can show the consent prompt (see src/lib/consent.js).
+      throwIfNeedsAuth(err);
       lastError = err?.message ?? String(err);
       if (attempt < MAX_RETRIES) {
         await sleep(backoffMs(attempt));
@@ -194,19 +203,23 @@ export class TwgClient {
     );
     const items = result.nodes.map((n) => ({
       key: n.key,
-      summary: n.summary ?? '',
       status: n.status?.name ?? null,
-      webUrl: n.webUrl ?? null,
     }));
     const notes = [];
-    if (!result.ok) notes.push(`Assigned work for ${accountId} could not be read: ${result.error}`);
-    else if (!result.complete) notes.push(`Assigned work for ${accountId} may be incomplete (page limit reached)`);
-    return { items, notes };
+    if (!result.ok) notes.push('Assigned work could not be read from the Teamwork Graph.');
+    else if (!result.complete) {
+      notes.push('Assigned work may be incomplete because the page limit was reached.');
+    }
+    return { items, notes, readable: result.ok };
   }
 
   async getCommenters(issueAri, { sinceDays = 90 } = {}) {
     if (!issueAri) {
-      return { items: [], notes: ['comment history could not be read: site id unavailable'] };
+      return {
+        items: [],
+        notes: ['Comment history could not be read because the site id is unavailable.'],
+        readable: false,
+      };
     }
     const result = await twgAll(
       this.queryFn,
@@ -236,9 +249,11 @@ export class TwgClient {
       (a, b) => b.count - a.count || String(b.lastAt ?? '').localeCompare(String(a.lastAt ?? '')),
     );
     const notes = [];
-    if (!result.ok) notes.push(`Comment history could not be read: ${result.error}`);
-    else if (!result.complete) notes.push('Comment history may be incomplete (page limit reached)');
-    return { items, notes };
+    if (!result.ok) notes.push('Comment history could not be read from the Teamwork Graph.');
+    else if (!result.complete) {
+      notes.push('Comment history may be incomplete because the page limit was reached.');
+    }
+    return { items, notes, readable: result.ok };
   }
 
   async getUserTeams(accountId) {
@@ -250,26 +265,12 @@ export class TwgClient {
       'atlassianUserInTeams',
       4,
     );
-    const items = result.nodes.map((n) => ({ id: n.id, displayName: n.displayName ?? '' }));
+    const items = result.nodes.map((n) => ({ id: n.id }));
     const notes = [];
-    if (!result.ok) notes.push(`Teams for ${accountId} could not be read: ${result.error}`);
-    else if (!result.complete) notes.push(`Teams for ${accountId} may be incomplete (page limit reached)`);
-    return { items, notes };
-  }
-
-  async getTeamMembers(teamAri) {
-    const result = await twgAll(
-      this.queryFn,
-      `${OP_PREFIX}teamMembers`,
-      Q.teamMembers,
-      { teamAri },
-      'atlassianTeamMembers',
-      4,
-    );
-    const items = result.nodes.map((n) => ({ accountId: n.accountId, displayName: n.name ?? 'Unknown' }));
-    const notes = [];
-    if (!result.ok) notes.push(`Members of team ${teamAri} could not be read: ${result.error}`);
-    else if (!result.complete) notes.push(`Members of team ${teamAri} may be incomplete (page limit reached)`);
-    return { items, notes };
+    if (!result.ok) notes.push('Team membership could not be read from the Teamwork Graph.');
+    else if (!result.complete) {
+      notes.push('Team membership may be incomplete because the page limit was reached.');
+    }
+    return { items, notes, readable: result.ok };
   }
 }

@@ -1,4 +1,4 @@
-// Admin settings page (jira:adminPage, useAsConfig) — Custom UI.
+// Admin settings page (jira:adminPage, useAsConfig), Custom UI.
 //
 // Reads and writes the Unjam settings (follow-up SLA, automatic
 // follow-up, critical cost threshold) through the getSettings /
@@ -67,6 +67,8 @@ export default function App() {
   const [watchError, setWatchError] = useState(null);
   const [runningWatch, setRunningWatch] = useState(false);
   const [watchResult, setWatchResult] = useState(null);
+  const [clearingKey, setClearingKey] = useState(null);
+  const [clearNotice, setClearNotice] = useState(null);
 
   const applySettings = useCallback((settings) => {
     setSaved(settings);
@@ -138,6 +140,36 @@ export default function App() {
       setWatchResult({ error: err?.message || 'Something went wrong while running the watch.' });
     } finally {
       setRunningWatch(false);
+    }
+  };
+
+  // Admin escape hatch: remove one tracked request without touching any
+  // issue, for a stale record left behind by a deleted project. The
+  // server verifies site-admin before clearing anything.
+  const handleClearTracking = async (issueKey) => {
+    if (clearingKey) return;
+    setClearingKey(issueKey);
+    setClearNotice(null);
+    try {
+      const response = await invoke('clearTrackedRequest', { issueKey });
+      if (response?.error) {
+        setClearNotice({ error: response.error });
+      } else {
+        setWatchRequests((requests) =>
+          (requests ?? []).filter((request) => request.issueKey !== issueKey),
+        );
+        setClearNotice({
+          message: response?.cleared
+            ? `Tracking cleared for ${issueKey}. No follow-up will be posted for that request.`
+            : `No tracked request was found for ${issueKey}, so nothing was cleared.`,
+        });
+      }
+    } catch (err) {
+      setClearNotice({
+        error: err?.message || 'Something went wrong while clearing tracking.',
+      });
+    } finally {
+      setClearingKey(null);
     }
   };
 
@@ -230,7 +262,10 @@ export default function App() {
   const slaPreview = !followUp
     ? 'Automatic follow-up is off, so no follow-up will be posted.'
     : slaValid
-      ? `Requests will be followed up after ${slaValue} ${plural(slaValue, 'hour')} if the blocker is still open.`
+      ? `Requests are followed up by the daily watch once ${slaValue} ${plural(slaValue, 'hour')} pass with the blocker still open.` +
+        (slaValue < 24
+          ? ' The watch runs once a day, so the follow-up can land up to a day after the SLA expires.'
+          : '')
       : 'Enter a valid SLA to see the follow-up preview.';
   // The slider always shows a valid number: the parsed input, or the
   // saved value while the input is temporarily invalid.
@@ -357,7 +392,7 @@ export default function App() {
                 style={{ flex: 1, accentColor: 'var(--uj-accent)' }}
               />
               <span className="uj-num uj-strong" style={{ minWidth: 32, textAlign: 'right' }}>
-                {thresholdValue ?? '—'}
+                {thresholdValue ?? '-'}
               </span>
             </div>
             <p className="uj-hint" id="uj-threshold-hint" style={{ margin: 0 }}>
@@ -406,9 +441,19 @@ export default function App() {
                   <div className="uj-stack uj-stack--tight">
                     {(watchRequests ?? []).map((request) => (
                       <div key={request.issueKey} className="uj-stack uj-stack--tight">
-                        <span className="uj-strong uj-small">
-                          {request.issueKey} blocked by {request.blockerKey}
-                        </span>
+                        <div className="uj-row uj-row--spread uj-row--wrap">
+                          <span className="uj-strong uj-small">
+                            {request.issueKey} blocked by {request.blockerKey}
+                          </span>
+                          <button
+                            type="button"
+                            className="uj-btn uj-btn--subtle uj-btn--sm"
+                            disabled={clearingKey !== null}
+                            onClick={() => handleClearTracking(request.issueKey)}
+                          >
+                            {clearingKey === request.issueKey ? 'Clearing…' : 'Clear tracking'}
+                          </button>
+                        </div>
                         <span className="uj-muted uj-small">
                           To {request.unblockerName ?? 'unknown'} · sent{' '}
                           {relativeTime(request.requestedAt) || 'just now'} · SLA{' '}
@@ -416,7 +461,9 @@ export default function App() {
                           {request.status === 'escalated'
                             ? `escalated ${relativeTime(request.escalatedAt) || 'just now'}`
                             : request.status === 'overdue'
-                              ? 'overdue. The next watch run will escalate it'
+                              ? saved.followUpEnabled
+                                ? 'overdue. The next watch run will escalate it'
+                                : 'overdue. Automatic follow-up is off, so no escalation will be posted'
                               : 'waiting within SLA'}
                         </span>
                       </div>
@@ -425,6 +472,16 @@ export default function App() {
                 )}
               </>
             )}
+            {clearNotice?.message ? (
+              <p className="uj-small" style={{ margin: 0 }} role="status">
+                {clearNotice.message}
+              </p>
+            ) : null}
+            {clearNotice?.error ? (
+              <p className="uj-small" style={{ margin: 0, color: 'var(--uj-text-danger)' }} role="alert">
+                {clearNotice.error}
+              </p>
+            ) : null}
             {watchResult?.summary ? (
               <p className="uj-small" style={{ margin: 0 }} role="status">
                 Watch run finished: checked {watchResult.summary.checked}, cleared{' '}

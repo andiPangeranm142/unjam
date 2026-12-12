@@ -189,18 +189,23 @@ describe('TwgClient', () => {
       ], false),
     });
     const client = new TwgClient(queryFn);
-    const { items, notes } = await client.getAssignedWork('u1');
+    const { items, notes, readable } = await client.getAssignedWork('u1');
     expect(notes).toEqual([]);
+    expect(readable).toBe(true);
     expect(items).toEqual([
-      { key: 'A-1', summary: 'First', status: 'In Progress', webUrl: 'https://x/browse/A-1' },
-      { key: 'A-2', summary: 'Second', status: 'Done', webUrl: 'https://x/browse/A-2' },
+      { key: 'A-1', status: 'In Progress' },
+      { key: 'A-2', status: 'Done' },
     ]);
 
     const failing = new TwgClient(async () => errorResponse('boom'));
     const failed = await failing.getAssignedWork('u1');
     expect(failed.items).toEqual([]);
+    expect(failed.readable).toBe(false);
     expect(failed.notes).toHaveLength(1);
     expect(failed.notes[0]).toMatch(/could not be read/);
+    // Notes are user-facing: no account ids, no raw GraphQL error text.
+    expect(failed.notes[0]).not.toContain('u1');
+    expect(failed.notes[0]).not.toContain('boom');
   });
 
   test('getCommenters groups by author with counts and latest timestamps', async () => {
@@ -225,23 +230,18 @@ describe('TwgClient', () => {
     const client = new TwgClient(async () => okResponse({}));
     const { items, notes } = await client.getCommenters(null);
     expect(items).toEqual([]);
-    expect(notes).toEqual(['comment history could not be read: site id unavailable']);
+    expect(notes).toEqual(['Comment history could not be read because the site id is unavailable.']);
   });
 
-  test('getUserTeams and getTeamMembers map their nodes', async () => {
+  test('getUserTeams maps team ids', async () => {
     const teamsFn = async () => okResponse({
-      atlassianUserInTeams: connection([{ id: 'team-1', displayName: 'Platform' }], false),
+      atlassianUserInTeams: connection([{ id: 'team-1' }], false),
     });
     const client = new TwgClient(teamsFn);
     const teams = await client.getUserTeams('u1');
-    expect(teams.items).toEqual([{ id: 'team-1', displayName: 'Platform' }]);
+    expect(teams.items).toEqual([{ id: 'team-1' }]);
     expect(teams.notes).toEqual([]);
-
-    const membersFn = async () => okResponse({
-      atlassianTeamMembers: connection([{ accountId: 'u1', name: 'Maya' }], false),
-    });
-    const members = await new TwgClient(membersFn).getTeamMembers('team-1');
-    expect(members.items).toEqual([{ accountId: 'u1', displayName: 'Maya' }]);
+    expect(teams.readable).toBe(true);
   });
 
   test('a rate-limit empty page surfaces as a note, not an empty success', async () => {

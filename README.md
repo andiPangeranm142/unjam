@@ -48,10 +48,16 @@ For every blocked issue, Unjam runs the full action loop:
    Every point shows its reason, and partial answers are reported as partial.
 2. **Drafts the ask.** A polite @mention comment naming the blocker, what is
    waiting on it, and what is being asked, ready to send as written.
-3. **Sends it and tracks it until it moves.** One click posts the request on
-   the blocking issue and starts tracking. If the blocker is still open when
-   the configured SLA expires, Unjam posts a follow-up automatically. When
-   the blocker clears, tracking ends and the waiting issue is notified.
+3. **Sends it and tracks it until it moves.** The exact draft is always shown
+   first, and sending is confirmation-gated on the server: a draft issues a
+   short-lived token bound to that wording, and the send action refuses to
+   post without it. One click posts the request on the blocking issue and
+   starts tracking; a second send for the same issue is refused while a
+   request is already tracked, unless the user explicitly asks to resend.
+   A daily watch then follows up automatically if the blocker is still open
+   when the configured SLA expires (on its next run after the expiry, so up
+   to a day later). When the blocker clears, tracking ends and the waiting
+   issue is notified.
 4. **Prices the wait.** A block-cost score from age, waiting count, deadline,
    and priority, with a plain-language sentence explaining the cost, so teams
    fix the most expensive blocker first.
@@ -63,11 +69,11 @@ For every blocked issue, Unjam runs the full action loop:
 
 | Surface | What you get |
 | --- | --- |
-| **Jira issue panel** (Custom UI) | "Blocked by ORB-31 — ask Priya, here's why": ranked unblockers with avatars, animated score rings, and reasons; the blocker chain; the draft; a **Send request** button; live tracking status. Clear empty state when the issue is not blocked. |
-| **Jira project page** (Custom UI) | All blocked work in the project, ranked by block cost: waiting issue, blocked by, age, waiting count, cost badge, and top unblocker — with sorting, filtering, and a summary of blocked / critical / open work. |
+| **Jira issue panel** (Custom UI) | "Blocked by ORB-31: ask Priya, here is why": ranked unblockers with avatars, animated score rings, and reasons; the blocker chain; the draft; a **Send request** button; live tracking status. Clear empty state when the issue is not blocked. |
+| **Jira project page** (Custom UI) | All blocked work in the project, ranked by block cost: waiting issue, blocked by, age, waiting count, cost badge, and who to ask first, with sorting, filtering, and a summary of blocked / critical / open work. The blocked count is distinct blocked issues; rows are blocked pairs. |
 | **Admin settings page** (Custom UI, Configure) | Jira admins set the follow-up SLA duration (default 48h), turn automatic follow-up on or off, and set the cost threshold that counts a blocker as "critical" on the board. Reach it from Manage apps → Unjam → Configure. |
-| **Rovo agent "Unjam"** | Ask in plain language: "Who can unblock this issue?", "What is the most expensive blocker in this project?", "Draft an unblock request for me." The agent always shows the draft and asks for confirmation before sending anything. |
-| **Rovo skill `unblock-playbook`** | A step-by-step playbook that orchestrates the six actions — trace → rank → weigh → draft → confirm → send → track — including SLA rules and edge cases. |
+| **Rovo agent "Unjam"** | Ask in plain language: "Who can unblock this issue?", "What is the most expensive blocker in this project?", "Draft an unblock request for me." The agent always shows the draft and asks for confirmation before sending anything; the server refuses to send without the confirmation token for the draft that was shown. |
+| **Rovo skill `unblock-playbook`** | A step-by-step playbook that orchestrates the six actions (trace, rank, weigh, draft, confirm, send, track), including SLA rules and edge cases. |
 | **MCP tools (`rovo:mcp`)** | The same six actions exposed as MCP tools for custom agents in Rovo Studio and external MCP clients (Claude, Cursor, VS Code). |
 | **Daily watch** (scheduled trigger) | Once a day, checks every tracked request: escalates past-SLA requests with a follow-up comment, and clears tracking (with a "cleared" comment) when the blocker resolves. |
 
@@ -89,7 +95,7 @@ For every blocked issue, Unjam runs the full action loop:
    Daily schedule ──► scheduled.js ──►│
                                        ▼
                         ┌─────────────────────────────┐
-                        │   plan.js — the unblock     │
+                        │   plan.js: the unblock     │
                         │   engine (one engine, every │
                         │   surface)                  │
                         └──────┬──────────────┬───────┘
@@ -116,17 +122,17 @@ settings page, the Rovo agent, and the MCP tools all run the same
 `buildUnblockPlan` / `buildProjectBlocks` logic. The Rovo skill is the
 playbook that tells the agent how to sequence the actions; the daily watch is
 the only piece that runs without a user present (as the app, so it uses Jira
-REST only — Teamwork Graph is user-scoped).
+REST only; Teamwork Graph is user-scoped).
 
 ### Forge modules used
 
 | Module | Key | Why |
 | --- | --- | --- |
-| `jira:issuePanel` | `unjam-issue-panel` | The unblock answer where the blocked work lives — on the issue itself. |
+| `jira:issuePanel` | `unjam-issue-panel` | The unblock answer where the blocked work lives: on the issue itself. |
 | `jira:projectPage` | `unjam-project-page` | The project-wide view: every blocked issue ranked by what the wait costs. |
 | `jira:adminPage` | `unjam-admin-page` | Admin settings (Configure page): SLA duration, follow-up on/off, critical cost threshold. |
 | `rovo:agent` | `unjam-agent` | Plain-language access to the same engine ("Who can unblock this?"). |
-| `action` × 6 | `get-blockers`, `find-unblockers`, `get-block-cost`, `draft-unblock-request`, `send-unblock-request`, `get-request-status` | The executable capabilities the agent, the skill, and MCP all share. Five read-only (`GET`), one write (`CREATE`, confirmation-gated). |
+| `action` × 6 | `get-blockers`, `find-unblockers`, `get-block-cost`, `draft-unblock-request`, `send-unblock-request`, `get-request-status` | The executable capabilities the agent, the skill, and MCP all share. Five read-only (`GET`), one write (`CREATE`, confirmation-gated by a server-issued draft token). |
 | `rovo:skill` | `unblock-playbook` | The multi-step playbook: trace → rank → weigh → draft → confirm → send → track, plus SLA and edge-case rules. |
 | `rovo:mcp` | `unjam-mcp` | Exposes the six actions as MCP tools for Rovo Studio agents and external AI clients. |
 | `scheduledTrigger` | `unjam-daily-watch` | Daily SLA watch: escalate past-SLA requests, clear resolved ones. |
@@ -134,7 +140,7 @@ REST only — Teamwork Graph is user-scoped).
 
 ## The scoring model
 
-Both scores are **deterministic and explainable** — no LLM guessing. Every
+Both scores are **deterministic and explainable**: no LLM guessing. Every
 recommendation carries human-readable reasons, and every answer carries `notes`
 for sources that could not be read (a declined scope, a rate limit, missing
 data). Partial answers are reported as partial, never presented as complete.
@@ -145,7 +151,7 @@ data). Partial answers are reported as partial, never presented as complete.
 | --- | --- | --- |
 | **Ownership** | 35 | Assignee of the nearest (depth-1) blocker = 100; its reporter = 63; assignee of a deeper blocker = 57; its reporter = 34; commenter/expert only = 0. |
 | **Expertise** | 25 | Resolved similar issues (same components/labels): ≤30 days old count 1.0, 31–90 days 0.6, older 0.3. Value = min(100, weighted count × 16). |
-| **Availability** | 20 | Open items right now: 0–2 = 100; 3–5 = 70; 6–9 = 40; 10+ = 15; unreadable = 50 (neutral) + note. |
+| **Availability** | 20 | Measured open items right now: 0-2 = 100; 3-5 = 70; 6-9 = 40; 10+ = 15. When workload rows cannot be read (including an empty graph response, which is treated as unreadable, never as zero workload), availability is a neutral 50 estimate, marked not read in the breakdown and named in the partial-data banner. |
 | **Familiarity** | 10 | Comments on the blocker or waiting issue in the last 90 days: 3+ = 100; 1–2 = 60; 0 = 0. |
 | **Team fit** | 10 | Same team as the waiting issue's reporter/assignee = 100; same team as the blocker's assignee = 60; none/unreadable = 0 + note. |
 
@@ -169,12 +175,12 @@ Labels: **Low** (<25), **Medium** (25–49), **High** (50–74), **Critical** (7
 ## Setup / installation (for judges)
 
 > These steps need an Atlassian login and are run by the submitter. Judges
-> install from the installation link in the Devpost submission — see
+> install from the installation link in the Devpost submission. See
 > [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md) for the judge-facing walkthrough.
 
 1. **Get a dev site.** A free 90-day Codegeist dev site (via
    `forge site provision`) includes Jira, Confluence, JSM, and Rovo Enterprise.
-   Rovo requires a paid plan or a dev site — it is not available on the free
+   Rovo requires a paid plan or a dev site; it is not available on the free
    tier.
 2. **Register the app.** `forge register` fills in `app.id` in `manifest.yml`
    (the manifest ships with a placeholder). Then `forge deploy -e production`.
@@ -187,7 +193,7 @@ Labels: **Low** (<25), **Medium** (25–49), **High** (50–74), **Critical** (7
    Teamwork Graph need **org admin approval**, and scope changes take about a
    minute to propagate.
 5. **Create the demo data** (~5 minutes): five ORB issues and four
-   `is blocked by` links — step by step in
+   `is blocked by` links, step by step in
    [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md), with the full scenario in
    [docs/DEMO_DATA.md](docs/DEMO_DATA.md).
 
@@ -196,33 +202,41 @@ Labels: **Low** (<25), **Medium** (25–49), **High** (50–74), **Critical** (7
 | Scope | Why |
 | --- | --- |
 | `read:jira-work` | Read issues, links, and statuses. |
-| `read:jira-user` | Resolve people by name. |
-| `write:jira-work` | Post unblock requests, follow-ups, and "cleared" comments. |
-| `storage:app` | Track sent requests and their SLA state. |
+| `read:jira-user` | Resolve people by name; check the invoking user's permissions for admin-only actions (settings, manual watch, demo data). |
+| `write:jira-work` | Post unblock requests, follow-ups, and "cleared" comments; create and link the five demo issues when an admin loads the optional demo data. |
+| `storage:app` | Track sent requests and their SLA state; store site settings and short-lived draft confirmation tokens. |
 | `read:graph:issue:jira` | Teamwork Graph: assigned work items (workload). |
 | `read:graph:issue-status:jira` | Teamwork Graph: work-item status for the workload filter. |
 | `read:graph:issue-comment:jira` | Teamwork Graph: who commented on a blocker (familiarity). |
 | `read:graph:user:atlassian` | Teamwork Graph: user identity in graph queries. |
 | `read:graph:team:atlassian` | Teamwork Graph: team membership (team fit). |
 
-No egress: Unjam never calls an external service. All data stays inside the
-Atlassian site.
+No egress: Unjam never calls an external service, and all data stays inside
+the Atlassian site, with one admin-controlled exception: if an admin enables
+Atlassian's MCP server and connects an external AI client, action results are
+delivered to that client when it invokes them, the same way Jira data reaches
+any connected MCP client.
 
 ## How to use
 
 ### Issue panel
 
 Open any Jira issue and click **Unjam** above the Activity section. If the
-issue is blocked you see the top unblocker first (avatar, score, reasons), the
-blocker chain, and the draft request. **Send request** posts the comment on the
-blocking issue and starts tracking. If the issue is not blocked, the panel says
-so plainly.
+issue is blocked you see the primary blocker, the ranked unblockers (avatar,
+score, reasons), the blocker chain, and the draft request. **Send request**
+shows the exact draft for that person first; confirming posts the comment on
+the blocking issue and starts tracking. While a request is tracked, the send
+buttons are disabled and the already-sent state is shown. If the issue is not
+blocked, the panel says so plainly; if a blocker could not be read, it shows
+a partial-data banner instead of an all-clear.
 
 ### Project page
 
-Open the project and click the **Unjam — Blocked Work** tab. Every blocked
-issue in the project, ranked by block cost, with its blocker, age, waiting
-count, cost badge, and top unblocker. Sort by cost, age, or waiting count,
+Open the project and click the **Unjam - Blocked Work** tab. Every blocked
+pair in the project, ranked by block cost, with its blocker, age, waiting
+count, cost badge, and who to ask first (the blocker assignee, or its
+reporter when unassigned; the ranked list lives in the issue panel). The
+summary counts distinct blocked issues. Sort by cost, age, or waiting count,
 and filter by key or summary text.
 
 ### Admin settings
@@ -242,7 +256,7 @@ Open Rovo chat, choose **Browse agents**, and pick **Unjam**. Try:
 - *"Draft an unblock request for me."*
 - *"What is blocking ORB-42?"*
 
-The agent shows the draft and asks for confirmation before sending anything.
+The agent shows the draft and asks for confirmation before sending anything, and the server enforces it with the draft confirmation token.
 
 ### MCP endpoint
 
@@ -261,7 +275,7 @@ and authorize with OAuth.
 ## Demo data
 
 The demo scenario is the fictional **ORB (Orbit Mobile)** project: a mobile
-app release held up by a chain of blockers — a crashing checkout, a
+app release held up by a chain of blockers: a crashing checkout, a
 rate-limited payments API, and an unassigned legal approval. Full details
 (issues, people, links, and what Unjam should conclude for each) are in
 [docs/DEMO_DATA.md](docs/DEMO_DATA.md); the video script is in
@@ -276,19 +290,19 @@ below describe capabilities the product also ships, on the same engine.
 | Bonus | How Unjam qualifies |
 | --- | --- |
 | **Teamwork Graph** | Consumes the Teamwork Graph API (`requestTeamworkGraph`) for the people signals behind every recommendation: assigned work (workload), commenters (familiarity), and team membership (team fit). The graph is the reason the ranking knows about *people*, not just issues. |
-| **Rovo Agents** | A full Rovo agent (`rovo:agent`) with a file-based prompt, three conversation starters, six actions, and a `rovo:skill` playbook that orchestrates them — not a single-action demo. |
+| **Rovo Agents** | A full Rovo agent (`rovo:agent`) with a file-based prompt, three conversation starters, six actions, and a `rovo:skill` playbook that orchestrates them, not a single-action demo. |
 | **Atlassian MCP** | A `rovo:mcp` module exposing the same six actions as MCP tools, usable from Rovo Studio agents and external MCP clients at `https://mcp.atlassian.com/forge/<appId>`. |
 
 ## Limitations and verification items
 
 Honest notes, because judges should know what is verified and what is not:
 
-- **JQL `linkedIssues` direction semantics — VERIFIED 14 Nov 2026 on the live
+- **JQL `linkedIssues` direction semantics, VERIFIED 14 Nov 2026 on the live
   dev site.** The waiting-count query uses
   `issue in linkedIssues("KEY", "blocks")`: `linkedIssues` reads the link
   description from the *given* issue's point of view, so `"blocks"` returns
-  the issues blocked *by* KEY (the ones waiting on it) — on the ORB demo
-  data, `countWaitingOn("ORB-3")` correctly returns ORB-2 and ORB-4 — while
+  the issues blocked *by* KEY (the ones waiting on it). On the ORB demo
+  data, `countWaitingOn("ORB-3")` correctly returns ORB-2 and ORB-4, while
   `"is blocked by"` would return the issues blocking KEY instead. The main
   chain traversal does **not** depend on it (it uses `issuelinks` from the
   issue REST API).
@@ -307,7 +321,7 @@ Honest notes, because judges should know what is verified and what is not:
   skill, and MCP tools are unavailable; the issue panel, project page, and
   daily watch still work.
 - **Teamwork Graph is Preview.** Curated queries only, 25 rows per page, and a
-  missing scope silently drops rows — Unjam reports unreadable sources in
+  missing scope silently drops rows; Unjam reports unreadable sources in
   `notes` rather than pretending the data is complete.
 
 ## Project structure
@@ -366,7 +380,7 @@ npm test            # Jest: pure logic (scoring, chain, draft, candidates,
                     # tracking, settings, plan) plus TWG client tests with
                     # fake clients
 npm run validate    # Local manifest validator (see scripts/validate-manifest.mjs)
-npm run build:ui    # Build the Custom UI frontends (Vite) — required before
+npm run build:ui    # Build the Custom UI frontends (Vite), required before
                     # `forge deploy`; Forge serves static/unjam-ui/build/
 ```
 
