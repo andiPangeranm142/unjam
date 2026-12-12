@@ -1,44 +1,63 @@
-# Unjam — Unblock Assistant for Jira
+# Unjam: Unblock Assistant for Jira
 
 > **Blocked work, meet the person who can unblock it.**
 
-Unjam is a Forge app for Jira that answers the two questions Jira itself cannot
-answer about a blocked issue: **who can unblock this**, and **what should I say
-to them?** It traces blocker chains across projects and teams, ranks the people
-who can open the blocker with a deterministic, explainable score, drafts the
-request, sends it with one click — and follows up automatically if nothing moves
-within the configured SLA (48 hours by default).
+Dependency maps show the chain and stop. They tell you which issue is in the
+way, then leave the hard part to you: figuring out who can actually open it,
+writing the ask, and chasing it until something moves.
 
-Built for **Codegeist 2026** (Apps for Software Teams), targeting the **Teamwork
-Graph**, **Rovo Agents**, and **Atlassian MCP** bonuses.
+Unjam does that hard part. For every blocked issue it answers **who can
+unblock this** with a ranked shortlist and the reasons behind every point,
+drafts the request ready to send, sends it in one click, and tracks it until
+the work moves, following up on its own if nothing happens within the
+configured SLA (48 hours by default). The ranking is deterministic and
+explainable, built from Teamwork Graph and Jira signals with fixed weights,
+not an LLM guess: the same data always produces the same answer, and every
+point carries its reason.
+
+Built for **Codegeist 2026** in the **Apps for Software Teams** category,
+entered for the **Best apps with Teamwork Graph integration** bonus prize.
+Teamwork Graph signals are core to the ranking, not decoration: assigned work
+feeds availability, comment history feeds familiarity, and team membership
+feeds team fit. When graph data is thin or a scope is not approved yet, Unjam
+says so in the answer and ranks on the Jira signals it can read, rather than
+pretending the picture is complete.
 
 ---
 
 ## The problem
 
-A blocked Jira issue does not fail loudly — it just stops. Jira shows *what* is
+A blocked Jira issue does not fail loudly. It just stops. Jira shows *what* is
 blocking it, but not *who* can open it or *how* to ask them. The person waiting
 has to hunt down the owner of the blocking issue in another team, guess who is
-free, and chase follow-ups by hand. Existing tools only visualize dependencies
-or diagnose why work stalled. None of them route the request to the right
-person and follow through until the work moves again.
+free, write the message, and chase follow-ups by hand. Dependency views and
+stall diagnostics stop at showing the problem. None of them route the request
+to the right person and follow through until the work moves again. That last
+mile, from knowing the chain to getting a human to act on it, is where blocked
+work actually loses its days.
 
 ## What Unjam does
 
-For every blocked issue, Unjam:
+For every blocked issue, Unjam runs the full action loop:
 
-1. **Traces the blocker chain** — multi-hop, across projects and teams, via
-   `is blocked by` links, with cycle detection and safe limits.
-2. **Finds who can unblock it** — the blocking issue's owner, its recent
-   contributors, and experts on similar work — ranked by a deterministic,
-   explainable score built from Teamwork Graph + Jira REST signals.
-3. **Prices the wait** — a block-cost score (age × waiting issues × deadline ×
-   priority) so teams fix the most expensive blocker first.
-4. **Drafts the ask** — a polite @mention comment, ready to send.
-5. **Tracks it until it moves** — one click posts the request and starts
-   tracking; if the blocker is still open when the configured SLA expires,
-   Unjam posts a follow-up automatically; when the blocker clears, the waiting
-   issue is notified.
+1. **Finds who can unblock it.** The blocking issue's owner, its recent
+   contributors, and people who resolved similar work, ranked by a
+   deterministic, explainable score: ownership 35, expertise 25, availability
+   20, familiarity 10, team fit 10. Availability, familiarity, and team fit
+   come from the Teamwork Graph; ownership and expertise come from Jira.
+   Every point shows its reason, and partial answers are reported as partial.
+2. **Drafts the ask.** A polite @mention comment naming the blocker, what is
+   waiting on it, and what is being asked, ready to send as written.
+3. **Sends it and tracks it until it moves.** One click posts the request on
+   the blocking issue and starts tracking. If the blocker is still open when
+   the configured SLA expires, Unjam posts a follow-up automatically. When
+   the blocker clears, tracking ends and the waiting issue is notified.
+4. **Prices the wait.** A block-cost score from age, waiting count, deadline,
+   and priority, with a plain-language sentence explaining the cost, so teams
+   fix the most expensive blocker first.
+5. **Traces the chain underneath.** Multi-hop blocker chains across projects
+   and teams via `is blocked by` links, with cycle detection and safe limits.
+   The chain is the input to the loop above, not the end product.
 
 ## Features
 
@@ -249,6 +268,10 @@ rate-limited payments API, and an unassigned legal approval. Full details
 [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Bonus mapping
+
+Unjam is entered for **Best apps with Teamwork Graph integration**: the graph
+supplies the people signals behind every ranking. The Rovo agent and MCP rows
+below describe capabilities the product also ships, on the same engine.
 
 | Bonus | How Unjam qualifies |
 | --- | --- |

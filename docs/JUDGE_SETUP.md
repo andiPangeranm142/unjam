@@ -1,5 +1,45 @@
 # Judge Setup — Unjam
 
+## 3-minute quick path
+
+Short on time? This is the fastest route from the installation link to a sent
+unblock request. You need a Jira Cloud site where you are a site admin. A free
+Codegeist dev site works and includes Rovo.
+
+1. **Install (about 1 minute).** Open the installation link from the Devpost
+   submission, choose your site, and confirm. Review the nine scopes and
+   approve them; the five Teamwork Graph scopes need org admin approval. If
+   that approval is still pending, install anyway: Unjam works, and the people
+   signals that depend on the graph report themselves as unreadable instead of
+   guessing. Scopes take about a minute to propagate, which is exactly the time
+   the next step takes.
+2. **Create the demo project (about 30 seconds).** In Jira, go to
+   **Projects, then Create project**, pick a team-managed or company-managed
+   project, name it **Orbit Mobile**, and set the key to **ORB**. Leave it
+   empty.
+3. **Load the demo data (one click).** Open the ORB project, click the
+   **Unjam - Blocked Work** tab, and click **Load demo data**. Five issues and
+   four "is blocked by" links appear: a mobile release held up by a checkout
+   crash, held up by a payments bug, plus a second story waiting on the same
+   payments bug and an unassigned legal approval. The button only works on an
+   empty board and never overwrites existing data.
+4. **See the board and the answer (about 1 minute).** The project page ranks
+   the blocked issues by block cost and names the top unblocker for each. Open
+   **ORB-2** and click **Unjam** above the Activity section: the panel shows
+   the blocker chain, the ranked person who can open it with a score and the
+   reasons behind every point, and a ready-to-send request draft.
+5. **Send one request (about 30 seconds).** Click **Send request** in the
+   panel. A real comment mentioning the unblocker is posted on the blocking
+   issue, and tracking starts with a 48-hour follow-up SLA. Open the blocking
+   issue to see the comment. If nothing moves before the SLA expires, Unjam
+   posts a follow-up on its own; when the blocker resolves, tracking clears
+   and the waiting issue is told.
+
+That is the whole loop: who can unblock it, the ask drafted for you, sent in
+one click, and tracked until the work moves. The full guide below covers the
+Rovo agent, the MCP tools, admin settings, the daily watch, and
+troubleshooting, and takes about 15 minutes end to end.
+
 Welcome, and thank you for evaluating Unjam. This guide takes about **15
 minutes** end to end: install the app, create the demo data, and try every
 feature. No code, no terminal, no Atlassian login beyond your own site admin
