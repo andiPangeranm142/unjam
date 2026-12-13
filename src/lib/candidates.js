@@ -11,18 +11,21 @@
 // every candidate it found.
 //
 // Honesty rules for graph signals:
-//   - Missing graph scopes silently drop rows, so an empty workload or
-//     team result cannot be distinguished from "not allowed to see it".
-//     Empty rows are therefore treated as UNREADABLE, never as a
-//     measured zero: availability falls back to the neutral estimate,
-//     team fit scores zero, and both factors are marked `unreadable`
-//     so surfaces can label them instead of showing measured-looking
-//     numbers. A workload result with rows that are all Done IS a
-//     measured zero open items.
-//   - A hard graph failure (readable: false from twg.js) is unreadable
-//     the same way. Comment history is the exception for empty rows:
-//     nobody commenting recently is a normal measured state, so only a
-//     hard failure (or a missing site id) marks familiarity unreadable.
+//   - Missing graph scopes silently drop work-item rows, so an empty
+//     workload result cannot be distinguished from "not allowed to see
+//     it". Empty workload rows are therefore treated as UNREADABLE,
+//     never as a measured zero: availability falls back to the neutral
+//     estimate and the factor is marked `unreadable` so surfaces can
+//     label it instead of showing a measured-looking number. A workload
+//     result with rows that are all Done IS a measured zero open items.
+//   - Team membership is different: a successful graph read that
+//     returns no teams is a measured state, not a failure. On a fresh
+//     site nobody belongs to a team yet, and treating that as
+//     unreadable made every new site report partial data forever. A
+//     missing team scope surfaces as a consent error or a GraphQL
+//     error (readable: false from twg.js), which stays unreadable.
+//     Only a hard failure marks team fit unreadable, the same rule as
+//     comment history, where nobody commenting recently is normal.
 //   - Notes are plain language, one summary note per unreadable signal
 //     type. They never contain account ids or raw API error text.
 //   - A Forge consent error is never converted into a note: it is
@@ -238,7 +241,9 @@ export async function buildCandidates(
     for (const { role, result } of await Promise.all(waitingLookups)) {
       for (const note of result.notes ?? []) addNote(note);
       const items = result.items ?? [];
-      if (result.readable === false || items.length === 0) waitingTeamsUnreadable = true;
+      // Empty-but-readable means "in no team yet" (normal on a fresh
+      // site), not unreadable. Only a hard failure is unreadable.
+      if (result.readable === false) waitingTeamsUnreadable = true;
       const target = role === 'reporter' ? waitingReporterTeamIds : waitingAssigneeTeamIds;
       for (const team of items) target.add(team.id);
     }
@@ -276,7 +281,7 @@ export async function buildCandidates(
           };
         }
         const teamItems = teams.items ?? [];
-        if (teams.readable === false || teamItems.length === 0) {
+        if (teams.readable === false) {
           entry.teamsUnreadable = true;
         }
         for (const team of teamItems) entry.teamIds.add(team.id);
@@ -347,6 +352,8 @@ export async function buildCandidates(
       // read, so the zero is not a measurement.
       team = { value: 0, source: 'Team info could not be read', unreadable: true };
       anyTeamsUnreadable = true;
+    } else if (entry.teamIds.size === 0) {
+      team = { value: 0, source: 'Not in any team yet' };
     } else {
       team = { value: 0, source: 'No shared team found' };
     }

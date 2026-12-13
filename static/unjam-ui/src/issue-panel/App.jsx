@@ -5,10 +5,13 @@
 // - A partial plan (unreadable blocker, unreadable people signals) is
 //   bannered as partial, never shown as an all-clear.
 // - Hero, cost, draft, and send all reference the one primary blocker.
-// - Every send is preceded by the exact draft text: the top candidate
-//   draft is shown in the Draft section, other candidates fetch their
-//   draft on click and confirm it inline. Sends carry the confirmation
-//   token the resolver issued for that draft.
+// - Every send goes through one flow: the person card's "Review and
+//   send" button fetches and shows the exact draft, and posting
+//   requires confirming that shown draft (Post request / Cancel). The
+//   Draft section is a read-only preview of the top candidate's draft
+//   with no send button of its own, so there is exactly one send entry
+//   point and nothing posts before the confirmation step. Sends carry
+//   the confirmation token the resolver issued for that draft.
 // - While a request is tracked, both send buttons are disabled and the
 //   already-sent state is shown; duplicates are also refused server-side.
 import { useEffect, useState } from 'react';
@@ -322,7 +325,7 @@ function CandidateCard({
             disabled={sendingAccountId !== null || draftLoadingAccountId !== null || trackingActive}
             onClick={() => onDraft(candidate)}
           >
-            {trackingActive ? 'Request already sent' : 'Send request'}
+            {trackingActive ? 'Request already sent' : 'Review and send'}
           </LoadingButton>
         )}
       </div>
@@ -773,24 +776,10 @@ export default function App() {
             </div>
             <p className="uj-small uj-muted" style={{ margin: 0 }}>
               This will be posted on {primaryBlocker.key}, mentioning{' '}
-              {plan.unblockers[0].displayName}.
+              {plan.unblockers[0].displayName}. Nothing is posted from here: use
+              Review and send on {plan.unblockers[0].displayName} above to see the
+              exact text and confirm it first.
             </p>
-            <div>
-              <LoadingButton
-                appearance="primary"
-                isLoading={sendingAccountId === plan.unblockers[0].accountId}
-                disabled={sendingAccountId !== null || trackingActive}
-                onClick={() =>
-                  confirmSend(plan.unblockers[0], {
-                    text: plan.draft.text,
-                    token: plan.draft.token,
-                    blockerKey: primaryBlocker.key,
-                  })
-                }
-              >
-                {trackingActive ? 'Request already sent' : 'Post request'}
-              </LoadingButton>
-            </div>
           </div>
         )}
 

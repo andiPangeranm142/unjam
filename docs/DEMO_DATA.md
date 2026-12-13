@@ -1,4 +1,4 @@
-# Demo Data — the ORB (Orbit Mobile) Scenario
+# Demo Data: the ORB (Orbit Mobile) Scenario
 
 This document fully specifies the fictional demo scenario used in the video demo
 ([DEMO_SCRIPT.md](DEMO_SCRIPT.md)) and the judge walkthrough
@@ -52,9 +52,9 @@ lower than the "day 6 / day 12" values quoted in the demo script. That is
 expected: Unjam scores live data, and the **ranking and top unblockers are the
 same** regardless of age. To reproduce the exact scores in the script, either
 backdate the issues (not possible through the Jira UI) or simply read the
-scores as shown — the story does not depend on the absolute numbers.
+scores as shown: the story does not depend on the absolute numbers.
 
-Components / labels (used by the expertise signal — set them if your project
+Components / labels (used by the expertise signal: set them if your project
 has components enabled; labels alone are enough):
 
 - ORB-2: component `Checkout`, label `ios`
@@ -123,17 +123,17 @@ the age driver only; the top unblocker and the relative ranking are stable.
 - **Blocked by:** ORB-3 and ORB-5 (both depth 1).
 - **Top unblocker: Priya Nair** (owns ORB-3). **Daniel Okafor** should appear
   as a candidate for ORB-5: it is unassigned, so Unjam falls back to experts
-  on similar (legal) work — this is the "blocker without an owner" case.
+  on similar (legal) work: this is the "blocker without an owner" case.
 - **Cost: Medium (~44).** Most expensive blocker ORB-5: age 12 days (25) +
   1 waiting (8) + ORB-4 due in 10 days (7) + Medium priority (4) = 44.
 
 ### ORB-3 and ORB-5: the blockers themselves
 
 - **Not blocked.** Opening either issue and clicking Unjam shows the
-  not-blocked empty state: "Nothing blocking this issue — you're clear."
+  not-blocked empty state: "Nothing blocking this issue: you're clear."
   (They *are* blockers; they are not *blocked*.)
 
-### Project page (ORB) — expected ranking
+### Project page (ORB): expected ranking
 
 | Rank | Waiting issue | Blocked by | Cost | Top unblocker |
 | --- | --- | --- | --- | --- |
@@ -143,7 +143,7 @@ the age driver only; the top unblocker and the relative ranking are stable.
 
 Header summary: **3 blocked · 2 high-cost** (0 critical at these ages).
 
-### Rovo agent — expected answers
+### Rovo agent: expected answers
 
 - *"Who can unblock ORB-2?"* → Priya Nair, with reasons (owns ORB-3,
   similar payments work, current workload).

@@ -25,7 +25,7 @@
 //    summarized, unblockers are capped at 6, project blocks at 10.
 import { kvs } from '@forge/kvs';
 import { NEEDS_AUTHENTICATION_ERR, throwIfNeedsAuth } from './lib/consent.js';
-import { buildDraft } from './lib/draft.js';
+import { buildDraft, withAdditionalMessage } from './lib/draft.js';
 import { draftTokenError, issueDraftToken, validateDraftToken } from './lib/draft-token.js';
 import { asUserJira, asUserTwg } from './lib/forge-clients.js';
 import { validateIssueKey } from './lib/jira.js';
@@ -195,19 +195,6 @@ function draftContextFor(blocker) {
   return {
     ageDays: blocker?.created ? Math.max(0, daysBetween(blocker.created, new Date())) : null,
     waitingCount: blocker?.waitingCount ?? null,
-  };
-}
-
-// Append a custom message as an extra paragraph to a draft's ADF body.
-// Defensive: if the ADF is malformed, return it unchanged rather than failing.
-function appendParagraph(adf, text) {
-  if (!adf || !Array.isArray(adf.content)) return adf;
-  return {
-    ...adf,
-    content: [
-      ...adf.content,
-      { type: 'paragraph', content: [{ type: 'text', text }] },
-    ],
   };
 }
 
@@ -400,6 +387,7 @@ export async function draftUnblockRequest(payload) {
         };
       }
     }
+    draft = withAdditionalMessage(draft, inputOf(payload, 'message'));
     const notes = [...plan.notes];
     let draftToken = null;
     try {
@@ -501,14 +489,17 @@ export async function sendUnblockRequest(payload) {
       };
     }
 
-    let draft = buildDraft({
-      waitingIssue: plan.issue,
-      blocker,
-      unblocker,
-      cost: plan.cost,
-      ...draftContextFor(blocker),
-    });
-    let draftText = draft.text;
+    const draft = withAdditionalMessage(
+      buildDraft({
+        waitingIssue: plan.issue,
+        blocker,
+        unblocker,
+        cost: plan.cost,
+        ...draftContextFor(blocker),
+      }),
+      inputOf(payload, 'message'),
+    );
+    const draftText = draft.text;
 
     const validation = await validateDraftToken(kvs, inputOf(payload, 'draftToken'), {
       issueKey: plan.issue.key,
@@ -518,12 +509,6 @@ export async function sendUnblockRequest(payload) {
     });
     if (!validation.ok) {
       return { error: draftTokenError(validation.reason) };
-    }
-
-    const message = inputOf(payload, 'message');
-    if (typeof message === 'string' && message.length > 0) {
-      draft = { ...draft, adf: appendParagraph(draft.adf, message) };
-      draftText = `${draft.text}\n\n${message}`;
     }
 
     // Post to the BLOCKER issue (where the work needs to happen), as the user.

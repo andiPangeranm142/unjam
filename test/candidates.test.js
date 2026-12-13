@@ -280,4 +280,41 @@ describe('buildCandidates', () => {
     });
     expect(byId(candidates, 'u-sofia').reasons).toContain('No open items right now');
   });
+
+  test('empty readable team rows are a measured no-team state, not partial data', async () => {
+    // Fresh site: the graph read succeeds and nobody belongs to a team
+    // yet. That must not mark team fit unreadable or the plan partial.
+    const { jira, twg, waiting, chain } = setup({
+      twgOptions: { teams: {} },
+    });
+    const { candidates, notes, unreadableSignals } = await buildCandidates(
+      { jira, twg },
+      { issue: waiting, chain, cloudId: CLOUD_ID },
+      { now: NOW },
+    );
+    expect(unreadableSignals).not.toContain('team membership');
+    expect(notes.some((n) => n.includes('Team membership could not be read'))).toBe(false);
+    expect(byId(candidates, 'u-priya').signals.team).toEqual({
+      value: 0,
+      source: 'Not in any team yet',
+    });
+  });
+
+  test('a failed team read stays unreadable and partial', async () => {
+    const { jira, twg, waiting, chain } = setup({
+      twgOptions: { fail: { teams: new Set(['u-priya', 'u-maya', 'u-jonas']) } },
+    });
+    const { candidates, notes, unreadableSignals } = await buildCandidates(
+      { jira, twg },
+      { issue: waiting, chain, cloudId: CLOUD_ID },
+      { now: NOW },
+    );
+    expect(unreadableSignals).toContain('team membership');
+    expect(byId(candidates, 'u-priya').signals.team).toEqual({
+      value: 0,
+      source: 'Team info could not be read',
+      unreadable: true,
+    });
+    expect(notes.some((n) => n.includes('Team membership could not be read'))).toBe(true);
+  });
 });

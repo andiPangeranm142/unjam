@@ -726,3 +726,21 @@ html[data-color-mode='dark'] .uj-pill--brand {
 .uj-heading--lg {
   font-size: 20px;
 }
+
+/* Reduced motion: entrances, shimmer, and ring/bar transitions settle
+   instantly; loading spinners keep turning so progress stays visible. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .uj-spinner,
+  .uj-btn__spinner {
+    animation-duration: 700ms !important;
+    animation-iteration-count: infinite !important;
+  }
+}

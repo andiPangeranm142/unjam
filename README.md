@@ -8,7 +8,8 @@ writing the ask, and chasing it until something moves.
 
 Unjam does that hard part. For every blocked issue it answers **who can
 unblock this** with a ranked shortlist and the reasons behind every point,
-drafts the request ready to send, sends it in one click, and tracks it until
+drafts the request ready to send, shows the exact wording for confirmation,
+posts it, and tracks it until
 the work moves, following up on its own if nothing happens within the
 configured SLA (48 hours by default). The ranking is deterministic and
 explainable, built from Teamwork Graph and Jira signals with fixed weights,
@@ -50,9 +51,10 @@ For every blocked issue, Unjam runs the full action loop:
    waiting on it, and what is being asked, ready to send as written.
 3. **Sends it and tracks it until it moves.** The exact draft is always shown
    first, and sending is confirmation-gated on the server: a draft issues a
-   short-lived token bound to that wording, and the send action refuses to
-   post without it. One click posts the request on the blocking issue and
-   starts tracking; a second send for the same issue is refused while a
+   short-lived token bound to that wording (including any extra message),
+   and the send action refuses to post without it, or with wording that
+   was added only at send time. Confirming posts the request on the
+   blocking issue and starts tracking; a second send for the same issue is refused while a
    request is already tracked, unless the user explicitly asks to resend.
    A daily watch then follows up automatically if the blocker is still open
    when the configured SLA expires (on its next run after the expiry, so up
@@ -69,9 +71,9 @@ For every blocked issue, Unjam runs the full action loop:
 
 | Surface | What you get |
 | --- | --- |
-| **Jira issue panel** (Custom UI) | "Blocked by ORB-31: ask Priya, here is why": ranked unblockers with avatars, animated score rings, and reasons; the blocker chain; the draft; a **Send request** button; live tracking status. Clear empty state when the issue is not blocked. |
+| **Jira issue panel** (Custom UI) | "Blocked by ORB-31: ask Priya, here is why": ranked unblockers with avatars, animated score rings, and reasons; the blocker chain; the draft; a **Review and send** button that opens the exact draft for confirmation before anything posts; live tracking status. Clear empty state when the issue is not blocked. |
 | **Jira project page** (Custom UI) | All blocked work in the project, ranked by block cost: waiting issue, blocked by, age, waiting count, cost badge, and who to ask first, with sorting, filtering, and a summary of blocked / critical / open work. The blocked count is distinct blocked issues; rows are blocked pairs. |
-| **Admin settings page** (Custom UI, Configure) | Jira admins set the follow-up SLA duration (default 48h), turn automatic follow-up on or off, and set the cost threshold that counts a blocker as "critical" on the board. Reach it from Manage apps → Unjam → Configure. |
+| **Admin settings page** (Custom UI, Configure) | Jira admins set the follow-up SLA duration (default 48h), turn automatic follow-up on or off, and set the cost threshold that counts a blocker as "critical" on the board. The page also lists tracked requests (with an admin clear control), shows the last watch run, and can run the watch on demand. Reach it from Settings → Marketplace apps → Atlassian Administration Connected apps → Unjam → Configure. |
 | **Rovo agent "Unjam"** | Ask in plain language: "Who can unblock this issue?", "What is the most expensive blocker in this project?", "Draft an unblock request for me." The agent always shows the draft and asks for confirmation before sending anything; the server refuses to send without the confirmation token for the draft that was shown. |
 | **Rovo skill `unblock-playbook`** | A step-by-step playbook that orchestrates the six actions (trace, rank, weigh, draft, confirm, send, track), including SLA rules and edge cases. |
 | **MCP tools (`rovo:mcp`)** | The same six actions exposed as MCP tools for custom agents in Rovo Studio and external MCP clients (Claude, Cursor, VS Code). |
@@ -178,12 +180,12 @@ Labels: **Low** (<25), **Medium** (25–49), **High** (50–74), **Critical** (7
 > install from the installation link in the Devpost submission. See
 > [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md) for the judge-facing walkthrough.
 
-1. **Get a dev site.** A free 90-day Codegeist dev site (via
-   `forge site provision`) includes Jira, Confluence, JSM, and Rovo Enterprise.
-   Rovo requires a paid plan or a dev site; it is not available on the free
-   tier.
-2. **Register the app.** `forge register` fills in `app.id` in `manifest.yml`
-   (the manifest ships with a placeholder). Then `forge deploy -e production`.
+1. **Get a site.** The panel, board, admin settings, and MCP tools work on
+   any free Jira site. The Rovo agent needs a Rovo-enabled site, such as a
+   Codegeist dev site or a Premium plan; a generic fresh free site does not
+   include Rovo, so that surface is shown in the demo video.
+2. **Deploy the app.** The manifest already carries its registered `app.id`.
+   Build the UI (`npm run build:ui`), then `forge deploy -e production`.
 3. **Create the installation link.** Developer console → Distribution →
    Sharing (not "Sharing within organization") → select Jira → copy the link.
    The app declares **no license key** in its manifest, which is what makes
@@ -192,9 +194,15 @@ Labels: **Low** (<25), **Medium** (25–49), **High** (50–74), **Critical** (7
    their site. Unjam requests 9 scopes (see below); scopes that touch the
    Teamwork Graph need **org admin approval**, and scope changes take about a
    minute to propagate.
-5. **Create the demo data** (~5 minutes): five ORB issues and four
-   `is blocked by` links, step by step in
-   [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md), with the full scenario in
+5. **Load the demo data** (one click): create an empty Jira space (Jira now
+   calls projects Spaces; use the **+** icon and choose **Blank space** so no
+   sample issues are seeded) with key ORB, open its Unjam board tab, and click
+   **Load demo data**. After installing, close the install dialog and reload
+   Jira for the Unjam tab to appear. About five minutes from installation
+   link to working board on a fresh site, about three if the site and space
+   already exist. Five ORB
+   issues and four `is blocked by` links appear. The judge walkthrough is in
+   [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md); the full scenario is in
    [docs/DEMO_DATA.md](docs/DEMO_DATA.md).
 
 ### Scopes requested
@@ -221,12 +229,15 @@ any connected MCP client.
 
 ### Issue panel
 
-Open any Jira issue and click **Unjam** above the Activity section. If the
-issue is blocked you see the primary blocker, the ranked unblockers (avatar,
-score, reasons), the blocker chain, and the draft request. **Send request**
-shows the exact draft for that person first; confirming posts the comment on
-the blocking issue and starts tracking. While a request is tracked, the send
-buttons are disabled and the already-sent state is shown. If the issue is not
+Open any Jira issue. On your first visit the panel hides behind the
+app-actions grid icon at the top right of the issue; after that first
+activation **Unjam** appears above the Activity section. If the issue is
+blocked you see the primary blocker, the ranked unblockers (avatar, score,
+reasons), the blocker chain, and a read-only preview of the draft request.
+**Review and send** on a person's card is the only send entry point: it shows
+the exact draft first, and nothing posts until you confirm it. Confirming
+posts the comment on the blocking issue and starts tracking. While a request
+is tracked, the send button is disabled and the already-sent state is shown. If the issue is not
 blocked, the panel says so plainly; if a blocker could not be read, it shows
 a partial-data banner instead of an all-clear.
 
@@ -241,15 +252,18 @@ and filter by key or summary text.
 
 ### Admin settings
 
-A Jira admin opens **Manage apps → Unjam → Configure** (or Jira Settings →
-Apps → Unjam settings) to change the follow-up SLA (default 48 hours), turn
+A Jira admin opens **Settings → Marketplace apps → Atlassian Administration
+Connected apps → Unjam → Configure** (the page is not in the Apps sidebar or
+admin search) to change the follow-up SLA (default 48 hours), turn
 automatic follow-up on or off, and set the cost threshold that counts a
 blocker as "critical" on the board. Settings apply to requests sent after
 saving; requests already in flight keep the SLA they were sent with.
 
 ### Rovo agent
 
-Open Rovo chat, choose **Browse agents**, and pick **Unjam**. Try:
+On a Rovo-enabled site (a Codegeist dev site or a Premium plan; a generic
+fresh free site does not include Rovo), open Rovo chat, choose **Browse
+agents**, and pick **Unjam**. Try:
 
 - *"Who can unblock this issue?"* (with an issue open)
 - *"What is the most expensive blocker in this project?"*
@@ -317,9 +331,10 @@ Honest notes, because judges should know what is verified and what is not:
 - **Scheduled trigger timing is per-installation.** The daily watch starts
   about 5 minutes after deploy and then runs at a consistent time per
   installation; the exact hour cannot be chosen.
-- **Rovo needs a paid plan or dev site.** On a free-tier site the Rovo agent,
-  skill, and MCP tools are unavailable; the issue panel, project page, and
-  daily watch still work.
+- **Rovo needs a Rovo-enabled site.** On a generic fresh free site the Rovo
+  agent and skill are unavailable, and the demo video shows that surface
+  instead. The issue panel, board, admin settings, MCP tools, and daily watch
+  all work on the free site.
 - **Teamwork Graph is Preview.** Curated queries only, 25 rows per page, and a
   missing scope silently drops rows; Unjam reports unreadable sources in
   `notes` rather than pretending the data is complete.
@@ -346,6 +361,11 @@ unjam/
       tracking.js              Request tracking (storage injected)
       settings.js              Admin settings (SLA, follow-up, threshold)
       plan.js                  Orchestrator: buildUnblockPlan, buildProjectBlocks
+      permissions.js           Server-side admin authorisation for privileged methods
+      consent.js               Forge consent error handling
+      demo-data.js             One-click ORB demo scenario loader
+      draft-token.js           Draft confirmation tokens (30 min, single use)
+      watch.js                 Daily SLA watch (escalate, clear, ghost cleanup)
   static/
     unjam-ui/                  Custom UI: one Vite + React project, three
       package.json               entries (issue panel, project page, admin
@@ -366,6 +386,7 @@ unjam/
     unblock-playbook/SKILL.md  Rovo skill playbook
   scripts/
     validate-manifest.mjs      Local manifest validator (forge lint stand-in)
+    smoke.mjs                  End-to-end smoke run against fake clients
   test/                        Jest tests (pure logic + fake clients)
   docs/
     DEMO_SCRIPT.md             Video demo script (< 5 minutes)
@@ -376,9 +397,11 @@ unjam/
 ## Testing
 
 ```bash
-npm test            # Jest: pure logic (scoring, chain, draft, candidates,
-                    # tracking, settings, plan) plus TWG client tests with
-                    # fake clients
+npm test            # Jest: 200+ tests over pure logic (scoring, chain, draft,
+                    # candidates, tracking, settings, plan), handler guards
+                    # (admin gates, confirmation tokens, dedupe, ghosts), and
+                    # TWG client tests with fake clients
+npm run smoke       # End-to-end smoke run: plan, draft, send, escalate, report
 npm run validate    # Local manifest validator (see scripts/validate-manifest.mjs)
 npm run build:ui    # Build the Custom UI frontends (Vite), required before
                     # `forge deploy`; Forge serves static/unjam-ui/build/

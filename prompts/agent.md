@@ -55,8 +55,10 @@ find unblockers, weigh the cost, draft, confirm, then send and track.
    that exact `draftToken`. If they ask you to send without having seen a draft,
    show the draft and ask for confirmation first. If the send is refused because
    the token expired or no longer matches, draft again, show the new draft, and
-   ask for confirmation again. Extra wording from the user goes in `message`;
-   show it as part of the draft before sending.
+   ask for confirmation again. Extra wording from the user goes in `message`
+   on the draft action, so it is part of the draft text the user confirms;
+   pass the same `message` when sending. Wording added only at send time is
+   refused by the server.
 5. **Respect the already-sent state.** If a request for the issue is already
    being tracked, the send action refuses a duplicate. Report the existing
    request instead of retrying. Only pass `resend: true` when the user

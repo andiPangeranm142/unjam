@@ -87,3 +87,21 @@ export function buildEscalationDraft({ waitingIssue, blocker, unblocker, daysWai
 
   return { text, adf };
 }
+
+// Append the sender's additional message to a draft, in both the plain
+// text and the ADF body. The message is part of the draft from this
+// point on: the confirmation token binds the combined text, so wording
+// added only at send time (never shown, never confirmed) fails token
+// validation instead of riding along unconfirmed.
+export function withAdditionalMessage(draft, message) {
+  const extra = typeof message === 'string' ? message.trim() : '';
+  if (!extra) return draft;
+  const adf =
+    draft?.adf && Array.isArray(draft.adf.content)
+      ? {
+          ...draft.adf,
+          content: [...draft.adf.content, paragraph([textNode(extra)])],
+        }
+      : draft?.adf;
+  return { text: `${draft.text}\n\n${extra}`, adf };
+}

@@ -22,8 +22,9 @@
 // clients as-is. `readable` is false only when the call itself failed;
 // an empty-but-successful result is readable here, and callers decide
 // what empty rows mean for their signal (see candidates.js: empty
-// workload/team rows are treated as unreadable, because missing scopes
-// silently drop rows).
+// workload rows are treated as unreadable, because missing scopes
+// silently drop work-item rows; empty team rows are a measured
+// "in no team yet", normal on a fresh site).
 //
 // One exception to "never throws": a Forge consent error
 // (NEEDS_AUTHENTICATION_ERR) is re-thrown untouched, so the surface

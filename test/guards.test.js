@@ -442,3 +442,75 @@ describe('admin clear tracking escape hatch', () => {
     expect(again).toEqual({ cleared: false, issueKey: 'ORB-45' });
   });
 });
+
+describe('additional message is bound to the confirmed draft', () => {
+  const actionPayload = (extra = {}) => ({
+    issueKey: 'ORB-45',
+    context: { cloudId: 'cloud-1', accountId: 'u-maya' },
+    ...extra,
+  });
+
+  test('action: a message added only at send time is refused, nothing posts', async () => {
+    const jira = setup();
+    const draft = await draftUnblockRequest(actionPayload());
+    const sent = await sendUnblockRequest(
+      actionPayload({ draftToken: draft.draftToken, message: 'Unseen extra wording.' }),
+    );
+    expect(sent.error).toMatch(/no longer matches/);
+    expect(jira.comments).toHaveLength(0);
+  });
+
+  test('action: a message drafted, shown, and sent unchanged posts with the draft', async () => {
+    const jira = setup();
+    const draft = await draftUnblockRequest(
+      actionPayload({ message: 'The release train leaves Friday.' }),
+    );
+    expect(draft.draftText).toContain('The release train leaves Friday.');
+    const sent = await sendUnblockRequest(
+      actionPayload({ draftToken: draft.draftToken, message: 'The release train leaves Friday.' }),
+    );
+    expect(sent.error).toBeUndefined();
+    expect(jira.comments).toHaveLength(1);
+    expect(JSON.stringify(jira.comments[0].adfBody)).toContain('The release train leaves Friday.');
+  });
+
+  test('panel: a message added only at send time is refused, nothing posts', async () => {
+    const jira = setup();
+    const plan = await handler.getUnblockPlan(panelReq({ issueKey: 'ORB-45' }));
+    const sent = await handler.sendRequest(
+      panelReq({
+        issueKey: 'ORB-45',
+        blockerKey: 'ORB-31',
+        unblockerAccountId: 'u-priya',
+        draftToken: plan.draft.token,
+        message: 'Unseen extra wording.',
+      }),
+    );
+    expect(sent.error).toMatch(/no longer matches/);
+    expect(jira.comments).toHaveLength(0);
+  });
+
+  test('panel: getDraft binds the message into the shown draft and token', async () => {
+    const jira = setup();
+    const draft = await handler.getDraft(
+      panelReq({
+        issueKey: 'ORB-45',
+        unblockerAccountId: 'u-priya',
+        message: 'The release train leaves Friday.',
+      }),
+    );
+    expect(draft.draftText).toContain('The release train leaves Friday.');
+    const sent = await handler.sendRequest(
+      panelReq({
+        issueKey: 'ORB-45',
+        blockerKey: 'ORB-31',
+        unblockerAccountId: 'u-priya',
+        draftToken: draft.draftToken,
+        message: 'The release train leaves Friday.',
+      }),
+    );
+    expect(sent.error).toBeUndefined();
+    expect(jira.comments).toHaveLength(1);
+    expect(JSON.stringify(jira.comments[0].adfBody)).toContain('The release train leaves Friday.');
+  });
+});

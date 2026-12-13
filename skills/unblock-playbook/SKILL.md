@@ -105,9 +105,10 @@ are about to ask for confirmation to send one.
   name the blocker issue it will be posted on and the person it mentions. Keep
   the returned `draftToken`: the send action requires it, and the server
   refuses to send without the token for the exact draft the user saw.
-- If the user wants changes (a different tone, extra context, a deadline),
-  incorporate their words into the message when sending (see Step 6). You do
-  not need to re-draft for small edits; just confirm the final wording with them.
+- If the user wants extra wording (extra context, a deadline), pass it as
+  `message` on the draft action and show the combined draft. The confirmation
+  token binds that exact wording, so send with the same `message`. Wording
+  added only at send time is refused; draft again instead.
 
 ## Step 5: Confirm before sending
 
@@ -126,8 +127,7 @@ Tokens expire after 30 minutes and work once.
 
 Only after explicit confirmation, call `send-unblock-request` with the issue
 key, the confirmed unblocker, the `draftToken` from the draft the user saw,
-and any extra message the user asked to include (show that extra wording as
-part of the draft before sending).
+and the same `message` the draft was confirmed with, if any.
 
 - The action posts the comment on the blocking issue as the user, mentions the
   unblocker, and starts tracking the request.

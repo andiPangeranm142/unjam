@@ -20,7 +20,7 @@ import ResolverModule from '@forge/resolver';
 import { kvs } from '@forge/kvs';
 import { throwIfNeedsAuth } from './lib/consent.js';
 import { loadDemoData, DEMO_PROJECT } from './lib/demo-data.js';
-import { buildDraft } from './lib/draft.js';
+import { buildDraft, withAdditionalMessage } from './lib/draft.js';
 import { draftTokenError, issueDraftToken, validateDraftToken } from './lib/draft-token.js';
 import { asUserJira, asUserTwg } from './lib/forge-clients.js';
 import { validateIssueKey } from './lib/jira.js';
@@ -122,19 +122,6 @@ function draftContextFor(blocker) {
   return {
     ageDays: blocker?.created ? Math.max(0, daysBetween(blocker.created, new Date())) : null,
     waitingCount: blocker?.waitingCount ?? null,
-  };
-}
-
-// Append a custom message as an extra paragraph to a draft's ADF body.
-// Defensive: if the ADF is malformed, return it unchanged rather than failing.
-function appendParagraph(adf, text) {
-  if (!adf || !Array.isArray(adf.content)) return adf;
-  return {
-    ...adf,
-    content: [
-      ...adf.content,
-      { type: 'paragraph', content: [{ type: 'text', text }] },
-    ],
   };
 }
 
@@ -241,11 +228,15 @@ resolver.define('getUnblockPlan', async (req) => {
 
 resolver.define('getDraft', async (req) => {
   try {
-    const { issueKey, unblockerAccountId } = req?.payload ?? {};
+    const { issueKey, unblockerAccountId, message } = req?.payload ?? {};
     if (!issueKey || typeof issueKey !== 'string' || !unblockerAccountId ||
         typeof unblockerAccountId !== 'string' ||
         unblockerAccountId.length > MAX_ACCOUNT_ID_LENGTH) {
       return { error: 'Missing issue or unblocker. Reload the panel and try again.' };
+    }
+    if (message !== undefined && message !== null &&
+        (typeof message !== 'string' || message.length > MAX_MESSAGE_LENGTH)) {
+      return { error: `The additional message must be text of at most ${MAX_MESSAGE_LENGTH} characters.` };
     }
     const { jira, twg } = clients();
     const plan = await buildUnblockPlan({ jira, twg }, issueKey, {
@@ -264,13 +255,16 @@ resolver.define('getDraft', async (req) => {
       const displayName = await jira.personName(unblockerAccountId);
       unblocker = { accountId: unblockerAccountId, displayName };
     }
-    const draft = buildDraft({
-      waitingIssue: plan.issue,
-      blocker: plan.primaryBlocker,
-      unblocker,
-      cost: plan.cost,
-      ...draftContextFor(plan.primaryBlocker),
-    });
+    const draft = withAdditionalMessage(
+      buildDraft({
+        waitingIssue: plan.issue,
+        blocker: plan.primaryBlocker,
+        unblocker,
+        cost: plan.cost,
+        ...draftContextFor(plan.primaryBlocker),
+      }),
+      message,
+    );
     const notes = [];
     const token = await tokenForDraft(plan, unblocker, draft, notes);
     return {
@@ -343,13 +337,16 @@ resolver.define('sendRequest', async (req) => {
       return { error: alreadySentError(existing), tracking: existing };
     }
 
-    let draft = buildDraft({
-      waitingIssue: plan.issue,
-      blocker,
-      unblocker,
-      cost: plan.cost,
-      ...draftContextFor(blocker),
-    });
+    const draft = withAdditionalMessage(
+      buildDraft({
+        waitingIssue: plan.issue,
+        blocker,
+        unblocker,
+        cost: plan.cost,
+        ...draftContextFor(blocker),
+      }),
+      message,
+    );
 
     const validation = await validateDraftToken(kvs, draftToken, {
       issueKey: plan.issue.key,
@@ -359,11 +356,6 @@ resolver.define('sendRequest', async (req) => {
     });
     if (!validation.ok) {
       return { error: draftTokenError(validation.reason) };
-    }
-
-    const customMessage = typeof message === 'string' ? message.trim() : '';
-    if (customMessage) {
-      draft = { ...draft, adf: appendParagraph(draft.adf, customMessage) };
     }
 
     const { id: commentId } = await jira.postComment(blocker.key, draft.adf);

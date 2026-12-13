@@ -148,6 +148,13 @@ modules:
           required: false
           description: The name of the person to address the request to. When omitted, the
             top-ranked unblocker is used.
+        message:
+          title: Additional message
+          type: string
+          required: false
+          description: An extra note from the user to include in the draft, for example
+            extra context or a deadline. It becomes part of the draft text shown for
+            confirmation, and the send must carry the same message or it is refused.
 
     - key: send-unblock-request
       name: Send unblock request
@@ -176,8 +183,8 @@ modules:
           type: string
           required: false
           description: An extra note from the user to include in the posted comment, for
-            example extra context or a deadline. Show it to the user as part of
-            the draft before sending.
+            example extra context or a deadline. It must match the message the
+            draft was confirmed with; wording added only at send time is refused.
         draftToken:
           title: Draft confirmation token
           type: string
