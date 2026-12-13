@@ -30,8 +30,13 @@ overloaded platform engineer, one release at risk.
 | Sofia Marino | QA engineer | Orbit Mobile |
 | Daniel Okafor | Legal counsel | Legal |
 
-On a dev site, these are the seeded demo users (or any five users renamed to
-match). What matters is the assignment pattern below, not the exact accounts.
+These five people are scenario characters, not created users. The
+**Load demo data** button creates only the five issues and four links; it
+cannot create Atlassian users, so on a single-user site the issues are
+assigned to the person who loaded the data (ORB-5 stays unassigned) and the
+ranking points at that person, marked "(you)". The table below is the
+multi-user design the scenario models; the assignment pattern is what
+matters, not the exact accounts.
 
 ## The issues (5)
 
@@ -141,7 +146,11 @@ the age driver only; the top unblocker and the relative ranking are stable.
 | 2 | ORB-1 | ORB-2 → ORB-3 | High (~52) | Maya Chen |
 | 3 | ORB-4 | ORB-3, ORB-5 | Medium (~44) | Priya Nair |
 
-Header summary: **3 blocked · 2 high-cost** (0 critical at these ages).
+Header summary at the designed ages: **3 blocked issues, 0 critical, 5 open
+issues**, four blocked-pair rows. Verified live on a fresh single-user site
+the day the data is loaded (age 0): the same four rows in the same order
+with costs 45, 34, 32, and 24, an **Ask first** column naming the blocker
+assignee or, for unassigned ORB-5, its reporter.
 
 ### Rovo agent: expected answers
 

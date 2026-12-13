@@ -1,6 +1,6 @@
 # Demo Script: Unjam (video, under 5 minutes)
 
-**Total runtime: ~4 minutes 30 seconds.** Record at 1080p, Jira in light mode,
+**Total runtime: about 2 minutes 52 seconds as published.** Record at 1080p, Jira in light mode,
 browser zoom 100%. Use the ORB demo data from
 [DEMO_DATA.md](DEMO_DATA.md): create it before recording. Speak the lines
 below (or paraphrase them); the "Show" notes are what must be visible on
@@ -31,7 +31,7 @@ codes"). Scroll to the linked issues: "is blocked by ORB-3".
 
 **Say:**
 
-> "One click, and Unjam traces the blocker chain: ORB-2 is blocked by
+> "Unjam traces the blocker chain: ORB-2 is blocked by
 > ORB-3, open since today, two issues waiting on it. And here is the answer:
 > ask Andi Pangeran."
 
@@ -50,11 +50,12 @@ Point at each reason as you name it.
 **Say:**
 
 > "Unjam already drafted the ask: a polite comment for Andi on ORB-3, with
-> the context he needs. One click sends it."
+> the context he needs. I review the exact text, then confirm."
 
-**Show:** Click **Send request**. The success message appears; the tracking
-banner appears ("Request sent to Andi · SLA 48h · we'll follow up if there's
-no reply").
+**Show:** Click **Review and send**, read the exact draft in the preview,
+then click **Post request** to confirm. The success message appears; the
+tracking banner appears ("Request in progress. Asked Andi Pangeran on
+ORB-3 · follow-up after 48h if still blocked.").
 
 **Say:**
 
@@ -66,7 +67,7 @@ no reply").
 
 ## Scene 3: The project page (2:00–2:45)
 
-**Show:** Switch to the project. Click the **Unjam: Blocked Work** tab.
+**Show:** Switch to the project. Click the **Unjam - Blocked Work** tab.
 
 **Say:**
 
@@ -173,7 +174,7 @@ link note (in the video description).
 - [ ] Send a request from ORB-2 during Scene 2: do it live, not pre-recorded.
       Use the PRODUCTION panel (the dev panel already sent one). Optionally
       delete the earlier test comment on ORB-3 first for a clean recording.
-- [ ] Total runtime under 5:00 (target 4:30; trim pauses in Scene 4 if needed).
+- [ ] Total runtime under 5:00 (published cut is 2:52).
 - [ ] No real user data, no production site: dev site only.
 - [ ] Upload as a public YouTube video; put the installation link and the
       setup doc link in the description.
