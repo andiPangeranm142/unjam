@@ -1,6 +1,6 @@
 # Privacy Policy: Unjam (Unblock Assistant for Jira)
 
-Effective: 14 November 2026
+Effective: 14 December 2026
 
 Unjam is a Forge app by Andi Pangeran, built for the Codegeist 2026
 hackathon. It helps Jira users find who can unblock their work.
@@ -32,7 +32,8 @@ Unjam stores the following in Atlassian Forge storage on your own site:
 
 - Unblock-request tracking records: the waiting issue key and numeric ID,
   the blocker issue key and numeric ID, the unblocker's Atlassian account
-  ID and display name, and sent and followed-up timestamps. This powers
+  ID and display name, the follow-up SLA in hours, the request status, and
+  sent and followed-up timestamps. This powers
   the "Request in progress" banner and the SLA follow-up. The numeric
   IDs keep a record attached to the exact issues it was sent for: if a
   project or issue is deleted and recreated with the same key, the stale
@@ -41,13 +42,18 @@ Unjam stores the following in Atlassian Forge storage on your own site:
 - The site settings an admin saves (follow-up SLA, follow-up on or off,
   critical threshold).
 - Short-lived draft confirmation tokens. When a draft request is shown to
-  you, Unjam stores a token binding that exact draft to the issue,
-  blocker, and person for 30 minutes. Sending requires the token, which
-  is deleted when used; this is how Unjam enforces that nothing is sent
-  before you have seen and confirmed the draft. Expired tokens that are
-  never used are deleted when a send is attempted with them.
-- A small summary of the last daily watch run (counts and time), shown on
-  the settings page.
+  you, Unjam stores a token record holding the waiting issue key, the
+  blocker issue key, the unblocker's account ID, a hash of the exact
+  draft text (including any additional message you added to the draft),
+  and the issued and expiry times, for 30 minutes. The draft text and
+  the additional message text themselves are never stored; only the hash
+  is kept, so the server can prove the wording sent is the wording you
+  confirmed. Sending requires the token, which is deleted when used;
+  this is how Unjam enforces that nothing is sent before you have seen
+  and confirmed the draft. Expired tokens that are never used are
+  deleted when a send is attempted with them.
+- A small summary of the last daily watch run (counts, time, and whether
+  it ran on schedule or was run manually), shown on the settings page.
 
 No email addresses or issue content are stored. Nothing is stored outside
 Atlassian.

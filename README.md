@@ -199,8 +199,8 @@ Labels: **Low** (<25), **Medium** (25–49), **High** (50–74), **Critical** (7
    sample issues are seeded) with key ORB, open its Unjam board tab, and click
    **Load demo data**. After installing, close the install dialog and reload
    Jira for the Unjam tab to appear. About five minutes from installation
-   link to working board on a fresh site, about three if the site and space
-   already exist. Five ORB
+   link to a working board and a sent request on a fresh site, about three
+   if the site and an empty ORB space already exist. Five ORB
    issues and four `is blocked by` links appear. The judge walkthrough is in
    [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md); the full scenario is in
    [docs/DEMO_DATA.md](docs/DEMO_DATA.md).
@@ -297,15 +297,18 @@ rate-limited payments API, and an unassigned legal approval. Full details
 
 ## Bonus mapping
 
-Unjam is entered for **Best apps with Teamwork Graph integration**: the graph
-supplies the people signals behind every ranking. The Rovo agent and MCP rows
-below describe capabilities the product also ships, on the same engine.
+Unjam is entered for **Best apps with Teamwork Graph integration** only:
+the graph supplies the people signals behind every ranking. It is not
+entered for the Rovo Agents or Atlassian MCP bonus prizes. Those rows
+below describe qualifying surfaces the product also ships, on the same
+engine, so a judge can see the full surface area without mistaking them
+for entered bonuses.
 
-| Bonus | How Unjam qualifies |
+| Surface | How it works |
 | --- | --- |
-| **Teamwork Graph** | Consumes the Teamwork Graph API (`requestTeamworkGraph`) for the people signals behind every recommendation: assigned work (workload), commenters (familiarity), and team membership (team fit). The graph is the reason the ranking knows about *people*, not just issues. |
-| **Rovo Agents** | A full Rovo agent (`rovo:agent`) with a file-based prompt, three conversation starters, six actions, and a `rovo:skill` playbook that orchestrates them, not a single-action demo. |
-| **Atlassian MCP** | A `rovo:mcp` module exposing the same six actions as MCP tools, usable from Rovo Studio agents and external MCP clients at `https://mcp.atlassian.com/forge/<appId>`. |
+| **Teamwork Graph (entered bonus)** | Consumes the Teamwork Graph API (`requestTeamworkGraph`) for the people signals behind every recommendation: assigned work (workload), commenters (familiarity), and team membership (team fit). The graph is the reason the ranking knows about *people*, not just issues. |
+| **Rovo Agents (qualifying surface, not an entered bonus)** | A full Rovo agent (`rovo:agent`) with a file-based prompt, three conversation starters, six actions, and a `rovo:skill` playbook that orchestrates them, not a single-action demo. |
+| **Atlassian MCP (qualifying surface, not an entered bonus)** | A `rovo:mcp` module exposing the same six actions as MCP tools, usable from Rovo Studio agents and external MCP clients at `https://mcp.atlassian.com/forge/<appId>`. |
 
 ## Limitations and verification items
 
