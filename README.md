@@ -58,8 +58,13 @@ For every blocked issue, Unjam runs the full action loop:
    request is already tracked, unless the user explicitly asks to resend.
    A daily watch then follows up automatically if the blocker is still open
    when the configured SLA expires (on its next run after the expiry, so up
-   to a day later). When the blocker clears, tracking ends and the waiting
-   issue is notified.
+   to a day later). When the blocker clears, tracking ends, the waiting
+   issue is notified, and the outcome is measured: how long the wait
+   lasted, whether it cleared inside the SLA, and whether a follow-up
+   had to be sent first. The project page shows those measured
+   outcomes, and a person who has cleared two or more past requests
+   carries that track record as a reason in later rankings. Impact is
+   measured by the product itself, not claimed.
 4. **Prices the wait.** A block-cost score from age, waiting count, deadline,
    and priority, with a plain-language sentence explaining the cost, so teams
    fix the most expensive blocker first.
@@ -72,12 +77,12 @@ For every blocked issue, Unjam runs the full action loop:
 | Surface | What you get |
 | --- | --- |
 | **Jira issue panel** (Custom UI) | "Blocked by ORB-31: ask Priya, here is why": ranked unblockers with avatars, animated score rings, and reasons; the blocker chain; the draft; a **Review and send** button that opens the exact draft for confirmation before anything posts; live tracking status. Clear empty state when the issue is not blocked. |
-| **Jira project page** (Custom UI) | All blocked work in the project, ranked by block cost: waiting issue, blocked by, age, waiting count, cost badge, and who to ask first, with sorting, filtering, and a summary of blocked / critical / open work. The blocked count is distinct blocked issues; rows are blocked pairs. |
+| **Jira project page** (Custom UI) | All blocked work in the project, ranked by block cost: waiting issue, blocked by, age, waiting count, cost badge, and who to ask first, with sorting, filtering, and a summary of blocked / critical / open work plus measured request outcomes (requests cleared, median hours to clear, share inside the SLA). The blocked count is distinct blocked issues; rows are blocked pairs. |
 | **Admin settings page** (Custom UI, Configure) | Jira admins set the follow-up SLA duration (default 48h), turn automatic follow-up on or off, and set the cost threshold that counts a blocker as "critical" on the board. The page also lists tracked requests (with an admin clear control), shows the last watch run, and can run the watch on demand. Reach it from Settings → Marketplace apps → Atlassian Administration Connected apps → Unjam → Configure. |
 | **Rovo agent "Unjam"** | Ask in plain language: "Who can unblock this issue?", "What is the most expensive blocker in this project?", "Draft an unblock request for me." The agent always shows the draft and asks for confirmation before sending anything; the server refuses to send without the confirmation token for the draft that was shown. |
 | **Rovo skill `unblock-playbook`** | A step-by-step playbook that orchestrates the six actions (trace, rank, weigh, draft, confirm, send, track), including SLA rules and edge cases. |
 | **MCP tools (`rovo:mcp`)** | The same six actions exposed as MCP tools for custom agents in Rovo Studio and external MCP clients (Claude, Cursor, VS Code). |
-| **Daily watch** (scheduled trigger) | Once a day, checks every tracked request: escalates past-SLA requests with a follow-up comment, and clears tracking (with a "cleared" comment) when the blocker resolves. |
+| **Daily watch** (scheduled trigger) | Once a day, checks every tracked request: escalates past-SLA requests with a follow-up comment, and clears tracking (with a "cleared" comment) when the blocker resolves, recording the measured outcome of every real clear. |
 
 ## How it works
 

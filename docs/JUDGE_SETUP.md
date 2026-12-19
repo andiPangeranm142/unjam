@@ -292,8 +292,10 @@ Once a day, Unjam checks every tracked request. If a blocker is still open
 when a request's SLA expires (48 hours by default, see section 7), a
 follow-up comment is posted on the blocking issue and the escalation is shown
 in the banner on the issue panel. If the blocker is resolved, tracking is
-cleared and the waiting issue gets a "cleared" comment. You can verify all
-of this right now, without waiting for the scheduled run.
+cleared, the waiting issue gets a "cleared" comment, and the outcome is
+measured on the project page: requests cleared, median hours to clear, and
+the share that cleared inside the SLA. You can verify all of this right
+now, without waiting for the scheduled run.
 
 **Quick check: the watch runs on demand:**
 

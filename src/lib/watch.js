@@ -26,6 +26,7 @@
 // NEVER calls Teamwork Graph here: scheduled triggers run asApp, and
 // requestTeamworkGraph does not exist on asApp.
 import { buildEscalationDraft } from './draft.js';
+import { recordOutcome } from './outcomes.js';
 import { throwIfNeedsAuth } from './consent.js';
 import { DEFAULT_SETTINGS, getSettings } from './settings.js';
 import { clearTracked, ghostReason, listTracked, markEscalated, stampIdentity, SLA_HOURS } from './tracking.js';
@@ -127,6 +128,17 @@ export async function processRecord(jira, record, now, { storage, followUpEnable
       // A consent error is the exception: on a manual run it must
       // surface so the admin sees the consent prompt.
       throwIfNeedsAuth(err);
+    }
+    // Record the measured outcome before tracking is cleared, but
+    // only for a real clear: the blocker finished, or the link was
+    // removed while both issues are still open. A deleted blocker
+    // and a finished waiting issue are not unblock successes.
+    // Best-effort by design; recordOutcome never throws.
+    if (!waitingDone && !blockerGone) {
+      await recordOutcome(storage, record, {
+        clearedAt: now,
+        reason: blockerDone ? 'blocker-done' : 'link-removed',
+      });
     }
     await clearTracked(storage, issueKey);
     return 'cleared';

@@ -35,6 +35,7 @@ import {
   trackRequest,
 } from './lib/tracking.js';
 import { getLastWatchRun, runWatch } from './lib/watch.js';
+import { listOutcomes, summarizeOutcomes } from './lib/outcomes.js';
 
 // @forge/resolver is a CommonJS module whose class is its `default` export.
 // How a default import resolves depends on the toolchain: Forge's webpack
@@ -185,10 +186,14 @@ resolver.define('getUnblockPlan', async (req) => {
       return { error: 'No issue key was provided.' };
     }
     const { jira, twg } = clients();
-    const plan = await buildUnblockPlan({ jira, twg }, issueKey, {
-      cloudId: cloudIdOf(req),
-      viewerAccountId: viewerOf(req),
-    });
+    const plan = await buildUnblockPlan(
+      { jira, twg, outcomes: await listOutcomes(kvs) },
+      issueKey,
+      {
+        cloudId: cloudIdOf(req),
+        viewerAccountId: viewerOf(req),
+      },
+    );
     let tracking = null;
     try {
       tracking = await getValidatedTracked(kvs, plan.issue.key, jira, { waiting: plan.issue });
@@ -412,6 +417,7 @@ resolver.define('getProjectBlocks', async (req) => {
       partialReasons: result.partialReasons,
       notes: result.notes,
       generatedAt: result.generatedAt,
+      outcomes: summarizeOutcomes(await listOutcomes(kvs)),
       settings: await readSettings(),
       blocks: result.blocks.map(summarizeProjectBlock),
     };

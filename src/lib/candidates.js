@@ -73,7 +73,7 @@ function plural(n, singular, pluralForm = `${singular}s`) {
 export async function buildCandidates(
   { jira, twg },
   { issue, chain, cloudId },
-  { now = new Date() } = {},
+  { now = new Date(), responsiveness = null } = {},
 ) {
   const notes = [];
   const addNote = (note) => {
@@ -396,7 +396,25 @@ export async function buildCandidates(
       reasons.push('Same team as the blocker assignee');
     }
 
+    // Measured responsiveness from the outcome ledger: past tracked
+    // requests this person actually cleared. Shown as a reason only,
+    // never folded into the score weights, and only once there are
+    // at least two recorded clears, so one clear is not a track
+    // record. The score model stays exactly as documented.
+    const past = responsiveness?.get?.(entry.accountId) ?? null;
+    const pastClears =
+      past && past.clears >= 2
+        ? { clears: past.clears, medianHours: past.medianHours }
+        : null;
+    if (pastClears) {
+      reasons.push(
+        `Cleared ${pastClears.clears} past unblock requests, ` +
+          `median ${Math.round(pastClears.medianHours)} hours to clear`,
+      );
+    }
+
     candidates.push({
+      ...(pastClears ? { pastClears } : {}),
       accountId: entry.accountId,
       displayName: entry.displayName,
       ...(entry.avatarUrl ? { avatarUrl: entry.avatarUrl } : {}),

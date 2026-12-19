@@ -16,6 +16,7 @@ import { buildCandidates } from './candidates.js';
 import { throwIfNeedsAuth } from './consent.js';
 import { daysBetween, scoreBlockCost, scoreUnblocker } from './scoring.js';
 import { buildDraft } from './draft.js';
+import { responsivenessByAccount } from './outcomes.js';
 
 // Cap on extra getIssue calls while resolving blocker details in
 // buildProjectBlocks (CONCEPT.md section 5.3).
@@ -76,7 +77,7 @@ function chainPartialReasons(trace) {
 }
 
 export async function buildUnblockPlan(
-  { jira, twg },
+  { jira, twg, outcomes = [] },
   issueKey,
   { cloudId = null, now = new Date(), viewerAccountId = null } = {},
 ) {
@@ -123,7 +124,7 @@ export async function buildUnblockPlan(
   const { candidates, notes: candidateNotes, unreadableSignals } = await buildCandidates(
     { jira, twg },
     { issue, chain, cloudId },
-    { now },
+    { now, responsiveness: responsivenessByAccount(outcomes) },
   );
   notes.push(...candidateNotes);
   const graphPartial = (unreadableSignals ?? []).length > 0;

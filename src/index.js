@@ -33,6 +33,7 @@ import { buildProjectBlocks, buildUnblockPlan } from './lib/plan.js';
 import { daysBetween } from './lib/scoring.js';
 import { DEFAULT_SETTINGS, getSettings } from './lib/settings.js';
 import { getValidatedTracked, trackRequest } from './lib/tracking.js';
+import { listOutcomes, summarizeOutcomes } from './lib/outcomes.js';
 
 const MAX_UNBLOCKERS = 6;
 const MAX_PROJECT_BLOCKS = 10;
@@ -111,6 +112,7 @@ function summarizeUnblocker(candidate) {
     total: candidate.total,
     breakdown: candidate.breakdown,
     reasons: candidate.reasons,
+    ...(candidate.pastClears ? { pastClears: candidate.pastClears } : {}),
     ...(candidate.isViewer ? { isViewer: true } : {}),
     ...(candidate.unreadableFactors?.length
       ? { unreadableFactors: candidate.unreadableFactors }
@@ -258,10 +260,14 @@ export async function findUnblockers(payload) {
     if (!issueKey) {
       return { error: 'No issue specified. Open an issue in Jira or provide an issueKey.' };
     }
-    const plan = await buildUnblockPlan(clients(), issueKey, {
-      cloudId: cloudIdOf(payload),
-      viewerAccountId: viewerOf(payload),
-    });
+    const plan = await buildUnblockPlan(
+      { ...clients(), outcomes: await listOutcomes(kvs) },
+      issueKey,
+      {
+        cloudId: cloudIdOf(payload),
+        viewerAccountId: viewerOf(payload),
+      },
+    );
     return {
       issueKey: plan.issue.key,
       summary: plan.issue.summary,
@@ -292,6 +298,7 @@ export async function getBlockCost(payload) {
         blockedCount: result.blockedCount,
         pairCount: result.pairCount,
         blocks: result.blocks.slice(0, MAX_PROJECT_BLOCKS).map(summarizeProjectBlock),
+        outcomes: summarizeOutcomes(await listOutcomes(kvs)),
         isPartial: result.isPartial,
         partialReasons: result.partialReasons,
         notes: result.notes,

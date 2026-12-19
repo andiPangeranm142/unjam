@@ -346,6 +346,19 @@ export default function App() {
             label="Open issues"
             sub={`in ${result.projectKey}`}
           />
+          <StatCard
+            delay="180ms"
+            value={result.outcomes?.clearedCount ?? 0}
+            label="Requests cleared"
+            sub={
+              result.outcomes?.clearedCount > 0
+                ? `median ${Math.round(result.outcomes.medianHoursToClear)} hours to clear` +
+                  (result.outcomes.withinSlaRate !== null
+                    ? `, ${result.outcomes.withinSlaRate}% inside the SLA`
+                    : '')
+                : 'measured here after the first tracked request clears'
+            }
+          />
         </div>
 
         {result.isPartial ? (

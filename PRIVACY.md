@@ -54,6 +54,16 @@ Unjam stores the following in Atlassian Forge storage on your own site:
   deleted when a send is attempted with them.
 - A small summary of the last daily watch run (counts, time, and whether
   it ran on schedule or was run manually), shown on the settings page.
+- Measured request outcomes, recorded when a tracked request actually
+  clears: the waiting and blocker issue keys, the unblocker's account
+  ID (no display name), the sent and cleared timestamps, the hours the
+  wait lasted, the SLA that applied, whether it cleared inside the SLA,
+  whether a follow-up was sent first, and how it cleared. At most the
+  200 most recent outcomes are kept. Surfaces show aggregates (requests
+  cleared, median hours to clear, share inside the SLA) and, in a
+  ranking, a count of past clears for a candidate who has cleared two
+  or more requests. A deleted blocker or a finished waiting issue is
+  never recorded as a clear.
 
 No email addresses or issue content are stored. Nothing is stored outside
 Atlassian.
