@@ -315,6 +315,10 @@ for entered bonuses.
 | **Rovo Agents (qualifying surface, not an entered bonus)** | A full Rovo agent (`rovo:agent`) with a file-based prompt, three conversation starters, six actions, and a `rovo:skill` playbook that orchestrates them, not a single-action demo. |
 | **Atlassian MCP (qualifying surface, not an entered bonus)** | A `rovo:mcp` module exposing the same six actions as MCP tools, usable from Rovo Studio agents and external MCP clients at `https://mcp.atlassian.com/forge/<appId>`. |
 
+## Tested by an outside volunteer
+
+On 21 December 2026, Maskur, an outside volunteer who is not on this project, installed Unjam from the installation link on his own fresh free Jira site and ran the judge path end to end. From clicking the installation link to seeing the demo board took about four minutes, separate from creating the site. The board ranked the demo blockers by cost at 45, 34, 32, and 24, the panel named him as the person to ask with its reasons, and the draft preview matched the comment that posted, with tracking shown afterwards. In his words: "The draft is polite and clear, and I would send it as written to a coworker. The preview before sending matched the comment that finally posted, and that reassured me because there was no hidden text." He would keep Unjam installed if his team often waits on other teams, and asked for the score arithmetic to be explained more clearly; the panel's Why this score breakdown shows each factor's points against its maximum, and those points sum to the total. For honesty: his browser steps were assisted by his own AI assistant, while the account, verification, and final decisions were his, so the setup time is not a pure first-time-alone measurement. Rovo was not available on his free site, so that surface was not part of his test.
+
 ## Limitations and verification items
 
 Honest notes, because judges should know what is verified and what is not:
